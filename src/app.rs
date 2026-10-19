@@ -16,6 +16,8 @@ use tokio::time::timeout;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const JOURNAL_MAX: usize = 80;
+/// How many sent Coordinator messages the page keeps with their images.
+pub const CHAT_HISTORY_MAX: usize = 20;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct BoardStatus {
@@ -60,6 +62,8 @@ pub struct CoordinatorState {
     pub view: CoordinatorView,
     /// The tail shown is the board's last report, not a structured chat reply.
     pub source: String,
+    /// Sent messages, newest last, with the images that went with them.
+    pub history: Vec<ChatMessage>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -85,8 +89,19 @@ pub struct ChatState {
     pub last_sent: String,
     pub sent_at: u64,
     pub last_reply: String,
+    /// Newest last; capped at [`CHAT_HISTORY_MAX`].
+    #[serde(default)]
+    pub history: Vec<ChatMessage>,
     #[serde(skip)]
     pub busy_until: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub text: String,
+    pub at: u64,
+    #[serde(default)]
+    pub attachments: Vec<crate::attachments::Attachment>,
 }
 
 #[derive(Debug, Default)]
@@ -136,6 +151,7 @@ impl App {
             coordinator: CoordinatorState {
                 view: CoordinatorView::default(),
                 source: "herdr-projects coordinator".into(),
+                history: Vec::new(),
             },
             theme,
             herdr: HerdrInfo {
@@ -153,6 +169,7 @@ impl App {
                 tls: cfg.tls().is_some(),
             },
         };
+        crate::attachments::cleanup(&cfg.attachments_dir(), std::time::SystemTime::now());
         let chat = load_chat(&cfg);
         let journal = load_journal(&cfg);
         let auth = crate::auth::Auth::new(
@@ -317,6 +334,7 @@ pub async fn refresh(app: &Shared) {
     if chat != chat_before {
         save_chat(cfg, &chat);
     }
+    let history = chat.history.clone();
     *app.chat.lock().await = chat;
 
     let mut snap = app.snapshot.write().await;
@@ -327,6 +345,7 @@ pub async fn refresh(app: &Shared) {
     snap.coordinator = CoordinatorState {
         view: coord_view,
         source: "herdr-projects coordinator · последние строки окна Координатора".into(),
+        history,
     };
 
     match json {

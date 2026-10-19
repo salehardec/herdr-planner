@@ -280,12 +280,17 @@ button{cursor:pointer}
 .mascot.ping{animation:ping .5s var(--m-ease)}
 .mname{font-weight:700;color:var(--pl-title);letter-spacing:.06em;text-transform:uppercase;font-size:11px}
 .mstate{color:var(--pl-dim);font-size:11px}
-.console{border:1px solid var(--pl-line);border-radius:8px;background:color-mix(in srgb,var(--c-bg-darker) 55%,var(--pl-bg));display:flex;flex-direction:column;min-height:0;flex:0 1 auto;overflow:hidden}
+.console{position:relative;border:1px solid var(--pl-line);border-radius:8px;background:color-mix(in srgb,var(--c-bg-darker) 55%,var(--pl-bg));display:flex;flex-direction:column;min-height:0;flex:0 1 auto;overflow:hidden}
 .console:focus-within{border-color:var(--pl-focus);box-shadow:0 0 0 2px color-mix(in srgb,var(--pl-focus) 22%,transparent)}
 .c-head{display:flex;justify-content:space-between;padding:7px 11px 5px;border-bottom:1px solid var(--pl-line)}
 .c-log{padding:8px 11px;display:grid;gap:3px;align-content:start;overflow:auto;min-height:92px;max-height:210px;scrollbar-width:thin}
 .c-log .you{color:var(--pl-faint);display:flex;gap:6px;min-width:0}
-.c-log .you span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.c-log .you .you-body{min-width:0;flex:1}
+.c-log .you .you-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.c-log .you .shots{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.c-log .you .shot{display:block;line-height:0}
+.c-log .you .shot img{height:58px;max-width:120px;object-fit:cover;border-radius:5px;border:1px solid var(--pl-line)}
+.c-log .you .shot:hover img{border-color:var(--pl-accent)}
 .c-log .rep{display:flex;gap:6px;color:var(--pl-text);line-height:1.45}
 .c-log .rep .pr{color:var(--pl-accent-ink);flex:none}
 .c-log .rep .tx{white-space:pre-line;min-width:0}
@@ -306,6 +311,19 @@ button{cursor:pointer}
 .c-in .pr{color:var(--pl-accent-ink);font-weight:700;line-height:18px}
 .c-in textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;outline:none;padding:0;height:18px;max-height:76px;line-height:18px;color:var(--pl-title);caret-color:var(--pl-accent)}
 .c-in textarea::placeholder{color:var(--pl-faint)}
+.attach{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--pl-faint);flex:none}
+.attach:hover,.attach:focus-visible{color:var(--pl-title);background:var(--pl-hover)}
+.c-attach{display:flex;flex-wrap:wrap;gap:6px;padding:8px 11px 2px}
+.c-attach[hidden]{display:none}
+.att{position:relative;width:58px;height:58px;border:1px solid var(--pl-line);border-radius:6px;overflow:hidden;background:var(--pl-raised)}
+.att img{display:block;width:100%;height:100%;object-fit:cover}
+.att[data-state="uploading"] img{opacity:.45}
+.att[data-state="error"]{border-color:var(--pl-danger)}
+.att .rm{position:absolute;top:1px;right:1px;display:flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--pl-bg) 72%,transparent);color:var(--pl-title);font-size:12px;line-height:1}
+.att .rm:hover{background:var(--pl-danger);color:var(--pl-on-accent)}
+.att .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--pl-title);font-size:10px;pointer-events:none}
+.drop-hint{display:none;position:absolute;inset:0;z-index:5;align-items:center;justify-content:center;border:1px dashed var(--pl-accent);border-radius:7px;background:color-mix(in srgb,var(--pl-bg) 82%,transparent);color:var(--pl-accent-ink);font-size:11px;pointer-events:none}
+.console.drop .drop-hint{display:flex}
 .send{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:5px;border:1px solid var(--pl-line);background:transparent;color:var(--pl-faint);font-size:11px;flex:none}
 .send[data-ready="true"]{background:var(--pl-accent);border-color:var(--pl-accent);color:var(--pl-on-accent);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;flex:none;padding-bottom:2px}

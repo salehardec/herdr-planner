@@ -219,6 +219,33 @@ check('the Coordinator answer is shown in the console', await waitFor('document.
 const helpChat = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '--help' }) });
 check('a Coordinator message starting with -- is literal', helpChat[0] === 200 && calls('coordinator.jsonl').some((c) => c.text === '--help'), JSON.stringify(lastCall('coordinator.jsonl')));
 
+// Images: paste, drop and the file picker all upload through HTTP; previews
+// can be removed; one message carries several images; the history shows them.
+const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lK3Q6wAAAABJRU5ErkJggg==';
+await evalJs(`window.__shot = (name) => new File([Uint8Array.from(atob('${pngB64}'), (c) => c.charCodeAt(0))], name, { type: 'image/png' }); true`);
+check('the chat has an attach button', await evalJs('!!document.querySelector("#attach-btn") && !!document.querySelector("#file-in")?.multiple'));
+await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(__shot('paste.png')); const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); document.querySelector('#ask-in').dispatchEvent(e); return e.defaultPrevented; })()`);
+check('pasting an image shows a preview', await waitFor('document.querySelectorAll("#attach-list .att").length === 1', 6000));
+check('the pasted image is uploaded', await waitFor('document.querySelector("#attach-list .att")?.dataset.state === "ready"', 10000));
+await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(__shot('drop.png')); document.querySelector('#console').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
+check('dropping an image adds a second preview', await waitFor('document.querySelectorAll("#attach-list .att").length === 2', 6000));
+await sleep(600);
+await click('#attach-list .att .rm');
+check('a preview can be removed before sending', await evalJs('document.querySelectorAll("#attach-list .att").length === 1'));
+await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(__shot('picker.png')); const input = document.querySelector('#file-in'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+check('the file picker adds another image', await waitFor('document.querySelectorAll("#attach-list .att").length === 2', 6000));
+check('both images are ready', await waitFor('[...document.querySelectorAll("#attach-list .att")].every((a) => a.dataset.state === "ready")', 10000));
+await evalJs('document.querySelector("#ask-in").value = "вот скриншоты"; document.querySelector("#ask").requestSubmit()');
+check('the message and its images reach the Coordinator', await waitFor(`fetch('/api/state').then(r => r.json()).then(s => { const m = s.coordinator.history?.at(-1); return m?.text === 'вот скриншоты' && m.attachments?.length === 2; })`, 10000));
+check('sent previews are cleared after sending', await waitFor('document.querySelectorAll("#attach-list .att").length === 0'));
+check('the chat history shows thumbnails', await waitFor('document.querySelectorAll("#clog .shot img").length >= 2', 6000));
+check('thumbnails load from the protected attachment route', await evalJs('[...document.querySelectorAll("#clog .shot img")].every((i) => i.getAttribute("src").startsWith("/api/attachments/"))'));
+const imageTell = calls('coordinator.jsonl').at(-1);
+const imagePaths = imageTell.text.split('\n').filter((l) => l.startsWith(join(fixture, 'state', 'herdr-planner', 'attachments') + '/'));
+check('the Coordinator message carries both absolute image paths', imageTell.text.includes('вот скриншоты') && imagePaths.length === 2, imageTell.text.replace(/\n/g, ' | '));
+check('the image files exist on this machine', imagePaths.length === 2 && imagePaths.every(existsSync));
+check('the stored images are really PNG', imagePaths.every((p) => readFileSync(p).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))));
+
 // Archive: one project's done tasks, then every done task, view and restore.
 const beforeProject = await stateApi();
 const projectDone = beforeProject.tasks.filter((t) => t.repo === 'alpha' && t.status === 'done').map((t) => t.id);
