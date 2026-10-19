@@ -79,7 +79,9 @@ if (cmd === 'list') {
   if (argv.includes('--json')) console.log(JSON.stringify(rows));
   else console.log(rows.map((r) => plain(w, r)).join('\\n'));
 } else if (cmd === 'coordinator' && rest[0] === 'tell') {
-  const text = rest.slice(1).join(' ');
+  let words = rest.slice(1);
+  if (words[0] === '--') words = words.slice(1);
+  const text = words.join(' ');
   const c = coord(); c.reply = 'Принял: «' + text + '». Это фикстура: ответ записан.'; saveCoord(c);
   log('coordinator.jsonl', { text });
   console.log('sent');

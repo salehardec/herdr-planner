@@ -90,6 +90,35 @@ check('every active task is a card', (await evalJs('document.querySelectorAll(".
 const statuses = await evalJs('[...new Set([...document.querySelectorAll(".col .card")].map(c => c.dataset.s))].sort()');
 check('the seven card statuses are drawn', ['failed', 'plan', 'queued', 'ready', 'review', 'waiting', 'working'].every((s) => statuses.includes(s)), statuses.join(','));
 check('the header counts waiting, projects and quiet ones', /ЖДУТ ТЕБЯ\s+9/i.test(await text('#top')) && /ПРОЕКТОВ\s+4/i.test(await text('#top')) && /ТИХИХ\s+1/i.test(await text('#top')), (await text('#top')).replace(/\s+/g, ' ').slice(0, 220));
+
+// Threads must not leave the visible column or cross the bottom lanes.
+const offscreen = await evalJs(`(() => {
+  document.querySelectorAll('.col').forEach((c) => { c.scrollTop = c.scrollHeight; });
+  layoutThreads();
+  const out = [];
+  document.querySelectorAll('.col').forEach((col) => {
+    const cr = col.getBoundingClientRect();
+    col.querySelectorAll('.group').forEach((g) => {
+      const h = g.querySelector('.ghead').getBoundingClientRect();
+      if (h.bottom <= cr.top + 1 || h.top >= cr.bottom - 1) out.push(g.dataset.repo);
+    });
+  });
+  return out;
+})()`);
+check('scrolling leaves projects with their headers out of view', offscreen.length > 0, JSON.stringify(offscreen));
+check('threads of scrolled-out projects are hidden', await evalJs(`(${JSON.stringify(offscreen)}).every((repo) => {
+  const g = document.querySelector('#g-th g[data-repo="' + repo + '"]');
+  return !g || g.style.display === 'none';
+})`));
+check('no thread is drawn over the bottom lanes', !(await evalJs(`(() => {
+  const l = document.querySelector('.lanes').getBoundingClientRect();
+  return [...document.querySelectorAll('#g-th path, #g-pk path')].some((p) => {
+    const r = p.getBoundingClientRect();
+    return r.width + r.height > 0 && r.bottom > l.top && r.top < l.bottom;
+  });
+})()`)));
+await evalJs('document.querySelectorAll(".col").forEach((c) => { c.scrollTop = 0; }); layoutThreads(); true');
+await sleep(250);
 check('a ready card offers "Одобрить"', (await text('.card[data-id="alpha/4"]')).includes('Одобрить'));
 check('a failed card offers "Повторить"', (await text('.card[data-id="alpha/8"]')).includes('Повторить'));
 check('a waiting card offers "Ответить"', (await text('.card[data-id="alpha/2"]')).includes('Ответить'));
@@ -102,16 +131,45 @@ check('a card opens the focus lane', await waitFor('document.querySelector("#lan
 check('focus shows the worktree and the branch', await waitFor('document.querySelector("#laneF").innerText.includes("worktrees") && document.querySelector("#laneF").innerText.includes("work/6")'));
 check('focus offers the agent message field', await evalJs('!!document.querySelector("#tell")'));
 
+// A confirmation belongs to one task and one command: arming approve must
+// not let a single click on «Всё равно влить» merge anything.
+await click('.card[data-id="alpha/4"]');
+await click('#laneF [data-act="approve"]');
+check('approve arms visibly', (await text('#laneF [data-act="approve"]')).includes('Подтвердить'));
+await click('#laneF [data-act="anyway"]');
+check('anyway does not reuse the approve arm', !calls().some((c) => c.argv[0] === 'approve' && c.argv[1] === 'alpha/4'), JSON.stringify(lastCall()));
+check('anyway has its own visible confirmation', (await text('#laneF [data-act="anyway"]')).includes('Подтвердить «всё равно»'));
+
 // Approve needs two clicks; the server also refuses a bare approve.
 const bare = await fetch(base + '/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'approve', id: 'alpha/3' }) });
 check('the API refuses an approval without confirmation', bare.status === 400, String(bare.status));
+const bareAnyway = await fetch(base + '/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'anyway', id: 'alpha/5' }) });
+check('the API refuses anyway without confirmation', bareAnyway.status === 400, String(bareAnyway.status));
+const badId = await fetch(base + '/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'retry', id: '--all/1' }) });
+check('a malformed task id is a 400, not a gateway error', badId.status === 400, String(badId.status));
 await click('.card[data-id="alpha/4"]');
 await click('.card[data-id="alpha/4"] .btn.go');
-check('approve arms on the first click', await waitFor('document.querySelector(\'.card[data-id="alpha/4"] .btn.go\')?.textContent.includes("Мержить")'));
+check('approve arms on the first click', await waitFor('document.querySelector(\'.card[data-id="alpha/4"] .btn.go\')?.textContent.includes("Подтвердить")'));
+await sleep(700);
 await click('.card[data-id="alpha/4"] .btn.go');
 check('the second click runs herdr-projects approve', await waitFor('fetch("/api/state").then(r=>r.json()).then(s => s.tasks.find(t => t.id === "alpha/4")?.status === "done")', 10000));
 check('the done card appears fresh after approval', await waitFor('!!document.querySelector(\'.card.s-done[data-id="alpha/4"]\')', 5000));
 check('the board received approve', calls().some((c) => c.argv[0] === 'approve' && c.argv[1] === 'alpha/4'), JSON.stringify(lastCall()));
+
+// «Всё равно влить» shows its confirmation, and a double-click does not
+// confirm it; the same card's «Ответить» never becomes an empty armed button.
+await click('.card[data-id="alpha/5"]');
+await click('#laneF [data-act="anyway"]');
+check('anyway arms on the first click', (await text('#laneF [data-act="anyway"]')).includes('Подтвердить «всё равно»'));
+const anywayBefore = calls().filter((c) => c.argv[0] === 'approve' && c.argv[1] === 'alpha/5').length;
+await evalJs('document.querySelector("#laneF [data-act=\\"anyway\\"]").click(); document.querySelector("#laneF [data-act=\\"anyway\\"]").click(); true');
+await sleep(120);
+check('a double-click does not send anyway', calls().filter((c) => c.argv[0] === 'approve' && c.argv[1] === 'alpha/5').length === anywayBefore, JSON.stringify(lastCall()));
+check('arming anyway keeps the card action readable', (await text('.card[data-id="alpha/5"] .btn.go')).includes('Ответить'), await text('.card[data-id="alpha/5"] .btn.go'));
+await sleep(700);
+await click('#laneF [data-act="anyway"]');
+check('the confirmed click runs approve --anyway', await waitFor('fetch("/api/state").then(r=>r.json()).then(s => s.tasks.find(t => t.id === "alpha/5")?.status === "done")', 10000));
+check('the board received approve --anyway', calls().some((c) => c.argv[0] === 'approve' && c.argv[1] === 'alpha/5' && c.argv[2] === '--anyway'), JSON.stringify(lastCall()));
 
 // Focus actions: stop/retry and a message to the agent.
 await click('.card[data-id="alpha/8"]');
@@ -119,8 +177,11 @@ await click('#laneF .f-actions [data-act="retry"]');
 check('retry reaches the board', await waitFor('fetch("/api/state").then(r=>r.json()).then(s => s.tasks.find(t => t.id === "alpha/8")?.status === "working")', 10000));
 await click('.card[data-id="alpha/2"]');
 await evalJs('document.querySelector("#tell").value = "старую"; document.querySelector("[data-act=\\"tell-agent\\"]").click()');
-for (let i = 0; i < 25 && !calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[2] === 'старую'); i++) await sleep(150);
-check('a message to the agent reaches herdr-projects tell', calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[2] === 'старую'), JSON.stringify(lastCall()));
+const told = (text) => calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[2] === '--' && c.argv[3] === text);
+for (let i = 0; i < 60 && !told('старую'); i++) await sleep(150);
+check('a message to the agent reaches herdr-projects tell', told('старую'), JSON.stringify(lastCall()));
+const dashTell = await api('/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'tell', id: 'alpha/2', text: '-- hi' }) });
+check('a message starting with -- is passed as text, not an option', dashTell[0] === 200 && told('-- hi'), JSON.stringify(lastCall()));
 
 // Yazi is local: the fake terminal receives yazi plus the worktree.
 await click('.card[data-id="alpha/6"]');
@@ -155,6 +216,8 @@ await click('[data-stage="review"]');
 await evalJs('document.querySelector("#ask-in").value = "проверка чата"; document.querySelector("#ask").requestSubmit()');
 check('the chat sends coordinator tell', await waitFor(`fetch('/api/state').then(r => r.json()).then(s => s.coordinator.last_sent === 'проверка чата')`, 8000));
 check('the Coordinator answer is shown in the console', await waitFor('document.querySelector("#clog").innerText.includes("Принял")', 10000));
+const helpChat = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '--help' }) });
+check('a Coordinator message starting with -- is literal', helpChat[0] === 200 && calls('coordinator.jsonl').some((c) => c.text === '--help'), JSON.stringify(lastCall('coordinator.jsonl')));
 
 // Archive: one project's done tasks, then every done task, view and restore.
 const beforeProject = await stateApi();

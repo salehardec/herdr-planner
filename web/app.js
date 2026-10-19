@@ -65,6 +65,7 @@ const state = {
   pop: null,
   sel: null,
   armed: null,
+  armedAt: 0,
   side: {},
   retired: {},
   fresh: {},
@@ -280,8 +281,8 @@ function groupsModel() {
 }
 
 function primary(t) {
-  if (t.s === 'ready') return { label: 'Одобрить', armed: 'Мержить в main?', cmd: 'approve' };
-  if (t.s === 'plan') return { label: 'Одобрить план', armed: 'Одобрить план?', cmd: 'approve' };
+  if (t.s === 'ready') return { label: 'Одобрить', armed: 'Подтвердить одобрить', cmd: 'approve' };
+  if (t.s === 'plan') return { label: 'Одобрить план', armed: 'Подтвердить одобрить план', cmd: 'approve' };
   if (t.s === 'failed') return { label: 'Повторить', cmd: 'retry' };
   if (t.s === 'waiting') return { label: 'Ответить', cmd: 'answer' };
   return null;
@@ -308,7 +309,7 @@ function badge(s) {
 
 function cardHTML(t, i, m) {
   const p = primary(t);
-  const armed = state.armed === t.id;
+  const armed = !!p && state.armed === `${t.id}:${p.cmd}`;
   const dis = state.board.ok ? '' : ' aria-disabled="true"';
   let line = keysHTML(t.line || t.board_label || '');
   const meta = t.s === 'working' && t.progress != null
@@ -556,11 +557,12 @@ function renderFocus(keepScroll = false) {
   const reports = d?.reports_dir || '';
   const actions = (t.actions || []).filter((a) => a !== 'tell' && a !== 'answer');
   const actionButtons = actions.map((a) => {
+    const armed = state.armed === `${t.id}:${a}`;
     if (a === 'approve') {
-      const armed = state.armed === t.id;
-      return `<button class="btn go ${armed ? 'arm' : ''}" data-act="approve" data-id="${t.id}"${dis} type="button">${armed ? 'Подтвердить' : (t.s === 'plan' ? 'Одобрить план' : 'Одобрить')}</button>`;
+      const label = t.s === 'plan' ? 'Одобрить план' : 'Одобрить';
+      return `<button class="btn go ${armed ? 'arm' : ''}" data-act="approve" data-id="${t.id}"${dis} type="button">${armed ? 'Подтвердить ' + label.toLowerCase() : label}</button>`;
     }
-    if (a === 'anyway') return `<button class="btn danger" data-act="anyway" data-id="${t.id}"${dis} type="button">Всё равно влить</button>`;
+    if (a === 'anyway') return `<button class="btn danger ${armed ? 'arm' : ''}" data-act="anyway" data-id="${t.id}"${dis} type="button">${armed ? 'Подтвердить «всё равно»' : 'Всё равно влить'}</button>`;
     return `<button class="btn" data-act="${a}" data-id="${t.id}"${dis} type="button">${ACTION_LABEL[a] || a}</button>`;
   }).join('');
   const files = t.s !== 'queued' ? `<button class="btn" data-act="files" data-id="${t.id}" type="button">${gl('folder')}Worktree</button><button class="btn" data-act="reports" data-id="${t.id}" type="button">${gl('folder')}Отчёты и заметки</button>` : '';
@@ -719,15 +721,24 @@ async function act(cmd, id) {
     return;
   }
   if (cmd === 'approve' || cmd === 'anyway') {
-    if (state.armed !== t.id) {
-      state.armed = t.id;
+    const key = `${t.id}:${cmd}`;
+    if (state.armed !== key) {
+      state.armed = key;
+      state.armedAt = Date.now();
       renderCols(); renderFocus(true); layoutFor(0);
       setTimeout(() => {
-        if (state.armed === t.id) { state.armed = null; renderCols(); renderFocus(true); layoutFor(0); }
+        if (state.armed === key) { state.armed = null; renderCols(); renderFocus(true); layoutFor(0); }
       }, 3500);
       return;
     }
+    // A double-click must not confirm a merge: the second press has to come
+    // after the button has visibly said what it will do.
+    if (Date.now() - state.armedAt < 600) {
+      toast('Нажмите ещё раз, чтобы подтвердить');
+      return;
+    }
     state.armed = null;
+    state.armedAt = 0;
     renderCols(); renderFocus(true);
     try { await sendAction(cmd, { id: t.id, confirm: true }); toast(cmd === 'approve' ? `${t.tag}: одобрено` : `${t.tag}: влито «всё равно»`); } catch (e) {}
     return;
@@ -856,6 +867,19 @@ function layoutThreads() {
     const head = gEl.querySelector('.ghead');
     if (!head) return;
     const hr = head.getBoundingClientRect();
+    const colEl = gEl.closest('.col');
+    const cr = colEl ? colEl.getBoundingClientRect() : gr;
+    // A project scrolled out of its column has no visible header: do not draw
+    // a strand from an off-screen position across the rest of the dashboard.
+    if (hr.bottom <= cr.top + 1 || hr.top >= cr.bottom - 1) {
+      const oldT = thr.get('t:' + g.name);
+      if (oldT) { oldT.g.style.display = 'none'; oldT.seen = false; }
+      g.list.forEach((t) => {
+        const b = thr.get('b:' + t.id);
+        if (b) { b.g.style.display = 'none'; b.seen = false; }
+      });
+      return;
+    }
     const side = state.side[g.name] || 'L';
     const port = head.querySelector('.port');
     const pr = port ? port.getBoundingClientRect() : hr;
@@ -871,6 +895,7 @@ function layoutThreads() {
       mk(o, 'flow', 'flow');
       mk(o, 'comet', 'comet', { pathLength: 100 });
     });
+    o.g.style.display = '';
     const dx = Math.abs(sx - spine);
     [-1, 0, 1].forEach((i) => {
       const c1 = [sx + (sx > spineX ? 1 : -1) * dx * 0.55, sy + i * 5 + i * 14];
@@ -888,9 +913,14 @@ function layoutThreads() {
         const pe = document.querySelector(`.col .card[data-id="${t.id}"] .port`);
         if (!pe) return;
         const pr2 = pe.getBoundingClientRect();
+        if (pr2.bottom <= cr.top + 1 || pr2.top >= cr.bottom - 1) {
+          const oldB = thr.get('b:' + t.id);
+          if (oldB) { oldB.g.style.display = 'none'; oldB.seen = false; }
+          return;
+        }
         let py = pr2.top + pr2.height / 2 - m.top;
         const off = py < my || py > m.bottom - m.top;
-        py = Math.max(4, Math.min(m.height - 4, py));
+        py = Math.max(cr.top - m.top + 2, Math.min(cr.bottom - m.top - 2, py));
         const px = (side === 'L' ? pr2.right - 2 : pr2.left + 2) - m.left;
         lastY.push(py);
         const b = ensureG('b:' + t.id, (b) => {
@@ -898,6 +928,7 @@ function layoutThreads() {
           mk(b, 'flow', 'flow');
           mk(b, 'comet', 'comet', { pathLength: 100 });
         });
+        b.g.style.display = '';
         const r = 8;
         const dd = `M${spine} ${hy} V${Math.max(hy, py - r)} Q${spine} ${py} ${spine + (side === 'L' ? -r : r)} ${py} H${px}`;
         ['base', 'flow', 'comet'].forEach((n) => b.p[n].setAttribute('d', dd));

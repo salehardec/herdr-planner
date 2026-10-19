@@ -308,7 +308,7 @@ async fn api_chat(
     }
     if let Err(e) = run_board(
         &app.cfg,
-        &["coordinator", "tell", text],
+        &["coordinator", "tell", "--", text],
         Duration::from_secs(30),
     )
     .await
@@ -353,6 +353,14 @@ async fn api_action(
         return error(StatusCode::FORBIDDEN, "cross-origin request refused");
     }
     let local = client_is_local(addr, &headers);
+    if matches!(
+        body.action.as_str(),
+        "retry" | "review" | "stop" | "archive" | "restore"
+    ) {
+        if let Err(e) = task_id(&body) {
+            return error(StatusCode::BAD_REQUEST, e);
+        }
+    }
     let _guard = app.action_lock.lock().await;
     let result = match body.action.as_str() {
         "approve" | "anyway" => {
@@ -398,7 +406,7 @@ async fn api_action(
             if text.is_empty() {
                 return error(StatusCode::BAD_REQUEST, "empty message");
             }
-            run_board(&app.cfg, &["tell", id, text], Duration::from_secs(60)).await
+            run_board(&app.cfg, &["tell", id, "--", text], Duration::from_secs(60)).await
         }
         "archive-done" => return archive_done(&app, &body).await,
         "yazi" => return yazi(&app, &body, local).await,

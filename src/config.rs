@@ -208,10 +208,26 @@ pub fn set_auth(
     })
 }
 
+fn absolute_path(path: &str) -> String {
+    let path = expand_home(path);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        env::current_dir()
+            .map(|cwd| cwd.join(&path))
+            .unwrap_or(path)
+    };
+    path.canonicalize().unwrap_or(path).display().to_string()
+}
+
 pub fn set_tls(config_file: &Path, cert: &str, key: &str) -> Result<(), String> {
+    // The service has its own working directory (systemd starts it in $HOME),
+    // so a relative path from this shell would not resolve later.
+    let cert = absolute_path(cert);
+    let key = absolute_path(key);
     edit_config(config_file, |doc| {
-        doc.insert("tls_cert".into(), toml::Value::String(cert.to_string()));
-        doc.insert("tls_key".into(), toml::Value::String(key.to_string()));
+        doc.insert("tls_cert".into(), toml::Value::String(cert));
+        doc.insert("tls_key".into(), toml::Value::String(key));
     })
 }
 
@@ -320,6 +336,13 @@ mod tests {
         assert!(verify_password(&b, "hunter2"));
         assert!(!verify_password(&b, "hunter3"));
         assert!(!verify_password("not a hash", "x"));
+    }
+
+    #[test]
+    fn tls_paths_are_stored_absolute() {
+        let p = absolute_path("cert.pem");
+        assert!(Path::new(&p).is_absolute());
+        assert!(p.ends_with("cert.pem"));
     }
 
     #[test]

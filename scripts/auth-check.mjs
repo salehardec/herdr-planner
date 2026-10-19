@@ -39,7 +39,8 @@ const port = 9900 + Math.floor(Math.random() * 90);
 const profile = mkdtempSync(join(tmpdir(), 'herdr-auth-'));
 const chrome = spawn(process.env.CHROMIUM || 'chromium', [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${profile}`,
-  `--remote-debugging-port=${port}`, '--window-size=1200,850', 'about:blank',
+  `--remote-debugging-port=${port}`, '--window-size=1200,850',
+  '--host-resolver-rules=MAP remote.test 127.0.0.1', 'about:blank',
 ], { stdio: 'ignore' });
 let ws;
 const pending = new Map(); let id = 0;
@@ -58,6 +59,17 @@ await send('Page.enable');
 await send('Page.navigate', { url: base + '/' });
 await sleep(900);
 check('the browser lands on the login form', await evaluate('location.pathname === "/login" && !!document.querySelector("#user")'));
+check('the post-login next stays on this site', await evaluate("typeof safeNext === 'function' && safeNext('/' + String.fromCharCode(92) + 'evil.example/x') === '/' && safeNext('//evil.example') === '/' && safeNext('/tasks?x=1') === '/tasks?x=1'"), await evaluate("typeof safeNext === 'function' ? safeNext('/' + String.fromCharCode(92) + 'evil.example/x') : 'missing safeNext'"));
+
+// A remote client on plain HTTP must be told to use HTTPS before its
+// credentials are sent; the Secure cookie would otherwise be dropped.
+await send('Page.navigate', { url: `http://remote.test:${new URL(base).port}/login` });
+await sleep(800);
+await evaluate('document.querySelector("#user").value = "me"; document.querySelector("#pass").value = "secret"; document.querySelector("#login").requestSubmit()');
+await sleep(500);
+check('remote plain HTTP login is refused with a clear message', await evaluate('location.hostname === "remote.test" && location.pathname === "/login" && document.querySelector("#err").textContent.includes("HTTPS")'), await evaluate('document.querySelector("#err").textContent'));
+await send('Page.navigate', { url: base + '/' });
+await sleep(900);
 await evaluate('document.querySelector("#user").value = "me"; document.querySelector("#pass").value = "secret"; document.querySelector("#login").requestSubmit()');
 let loggedIn = false;
 for (let i = 0; i < 50; i++) {

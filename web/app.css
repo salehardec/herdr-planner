@@ -132,7 +132,7 @@ button{cursor:pointer}
   background-image:radial-gradient(var(--pl-dot) 1px,transparent 1.2px);background-size:18px 18px;
 }
 .win.stacked .main{display:flex;flex-direction:column;gap:12px;min-height:auto;flex:none}
-.threads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+.threads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:hidden}
 .win.stacked .threads{display:none}
 .col{min-height:0;overflow:auto;padding:0 9px 10px;position:relative;z-index:1;scrollbar-width:thin;scrollbar-color:var(--pl-line) transparent;display:flex;flex-direction:column;gap:6px}
 .col.left{direction:rtl}.col.left>*{direction:ltr}
@@ -200,6 +200,7 @@ button{cursor:pointer}
 .btn .gl{width:12px;height:12px}
 .btn[aria-disabled="true"]{opacity:.5;border-style:dashed;cursor:not-allowed}
 .btn.danger{color:var(--pl-danger)}
+.btn.danger.arm{background:color-mix(in srgb,var(--c-red) 18%,var(--pl-raised));border-color:var(--pl-danger);color:var(--pl-title)}
 
 /* рейка этапов: мини-визуализация положения задачи на доске */
 .rail{position:relative;flex:1;min-width:0;height:30px;margin:2px 14px 0 12px}
