@@ -2,7 +2,7 @@
 # herdr-planner-open against stand-ins for Hyprland, the Omarchy launchers and
 # xdg-open: an app window by default, the browser only when asked, the service
 # started first when it does not answer, and an existing planner window found
-# by its window class (never by title).
+# by its app-id (never by title; ordinary browser windows do not match).
 #   scripts/check-open.sh [path/to/open.sh]
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,23 +18,27 @@ done
 fake() { printf '#!/bin/sh\n%s\n' "$2" >"$T/bin/$1"; chmod +x "$T/bin/$1"; }
 fake curl 'exit 0'
 fake systemctl 'echo "$*" >>"$LOG"'
-fake sleep 'exit 0'
+fake sleep '/usr/bin/sleep 0.01'
 fake setsid 'exec "$@"'
 fake hyprctl 'case "$1" in
-  clients) printf '%s\n' "$CLIENTS" ;;
+  clients) if [ -f "$LAUNCHED" ]; then printf "%s\n" "$CLIENTS_AFTER"; else printf "%s\n" "$CLIENTS"; fi ;;
   dispatch) echo "focus $*" >>"$LOG"; echo ok ;;
   *) exit 0 ;;
 esac'
-fake omarchy-launch-webapp 'echo "window $*" >>"$LOG"'
-fake chromium 'echo "chromium $*" >>"$LOG"'
+fake omarchy-launch-webapp 'echo "window $*" >>"$LOG"
+: >"$LAUNCHED"'
+fake chromium 'echo "chromium $*" >>"$LOG"
+: >"$LAUNCHED"'
 fake xdg-open 'echo "browser $*" >>"$LOG"'
 fails=0
 run() {
   name="$1" want_status="$2" want_log="$3"; shift 3
   LOG="$T/log"; : >"$LOG"; export LOG
+  rm -f "$T/launched"
   set +e
   env HERDR_PLANNER_PORT= HERDR_PLANNER_OPEN= XDG_CONFIG_HOME="$T/cfg" \
     XDG_DATA_HOME="$T/data" CLIENTS="${CLIENTS:-[]}" \
+    CLIENTS_AFTER="${CLIENTS_AFTER:-[]}" LAUNCHED="$T/launched" \
     PATH="$T/bin:$T/sys" /bin/sh "$OPEN" "$@" >"$T/out" 2>&1
   status=$?
   set -e
@@ -44,20 +48,25 @@ run() {
     echo "FAIL $name: status $status (want $want_status), calls '$got' (want '$want_log')"; fails=$((fails + 1)); fi
 }
 URL="http://127.0.0.1:7117"
-FLAGS="--window-size=1280,940 --user-data-dir=$T/data/herdr-planner/chromium --profile-directory=herdr-planner --class=herdr-planner --disable-extensions --no-first-run --no-default-browser-check"
+FLAGS="--window-size=1280,940 --user-data-dir=$T/data/herdr-planner/chromium --profile-directory=herdr-planner --disable-extensions --no-first-run --no-default-browser-check"
 focus() { printf 'focus dispatch hl.dsp.focus({ window = "address:%s" })|' "$1"; }
 
 CLIENTS='[]'
 run "default: one app window, 1280x940, separate profile" 0 "window $URL $FLAGS|"
 
+CLIENTS='[]'
+CLIENTS_AFTER='[{"class":"chrome-127.0.0.1__-herdr-planner","title":"Herdr Planner","address":"0xnew","workspace":{"id":5}}]'
+run "a newly opened app window is focused" 0 "$(focus 0xnew)window $URL $FLAGS|"
+CLIENTS_AFTER='[]'
+
 CLIENTS='[{"class":"yandex-browser","title":"Herdr Planner, группа AI_Providers — Яндекс Браузер","address":"0xbrowser","workspace":{"id":11}}]'
 run "a browser tab titled Herdr Planner is not our window" 0 "window $URL $FLAGS|"
 
-CLIENTS='[{"class":"yandex-browser","title":"Herdr Planner","address":"0xbrowser","workspace":{"id":11}},{"class":"chrome-127.0.0.1__-herdr-planner","title":"Herdr Planner","address":"0xown","workspace":{"id":5}}]'
-run "our app window: focus it, do not launch another" 0 "$(focus 0xown)"
+CLIENTS='[{"class":"yandex-browser","title":"Herdr Planner","address":"0xbrowser","workspace":{"id":11}},{"class":"herdr-planner","title":"Herdr Planner – Chromium","address":"0xnormal","workspace":{"id":11}},{"class":"chromium","title":"Herdr Planner – Chromium","address":"0xchromium","workspace":{"id":11}},{"class":"chrome-127.0.0.1__-herdr-planner","title":"Herdr Planner","address":"0xown","workspace":{"id":5}}]'
+run "our app window: focus it, not the browser windows of its profile" 0 "$(focus 0xown)"
 
-CLIENTS='[{"class":"herdr-planner","title":"Планировщик","address":"0xx11","workspace":{"id":5}}]'
-run "an X11 --class window is ours too" 0 "$(focus 0xx11)"
+CLIENTS='[{"class":"herdr-planner","title":"Herdr Planner – Chromium","address":"0xnormal","workspace":{"id":11}},{"class":"chromium","title":"Herdr Planner – Chromium","address":"0xchromium","workspace":{"id":11}}]'
+run "ordinary browser windows in the planner profile are not ours" 0 "window $URL $FLAGS|"
 
 CLIENTS='[{"class":"chrome-127.0.0.1__-herdr-planner-other","title":"Herdr Planner","address":"0xother","workspace":{"id":5}}]'
 run "a class that merely contains the marker is not ours" 0 "window $URL $FLAGS|"
