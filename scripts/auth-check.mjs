@@ -76,8 +76,10 @@ await send('Page.navigate', { url: base + '/' });
 await sleep(900);
 await evaluate('document.querySelector("#user").value = "me"; document.querySelector("#pass").value = "secret"; document.querySelector("#login").requestSubmit()');
 let loggedIn = false;
-for (let i = 0; i < 50; i++) {
-  if (await evaluate('location.pathname === "/" && !!document.querySelector("#top") && document.querySelectorAll(".card").length > 0')) { loggedIn = true; break; }
+// The 3D world compiles its shaders under SwiftShader; login plus the first
+// frame can take longer than the old flat page.
+for (let i = 0; i < 150; i++) {
+  if (await evaluate('location.pathname === "/" && !!document.querySelector("#hud") && !!window.world && world.debug().planets > 0')) { loggedIn = true; break; }
   await sleep(200);
 }
 check('the browser logs in and sees the dashboard', loggedIn);
