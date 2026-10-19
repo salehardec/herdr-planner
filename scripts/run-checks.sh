@@ -32,7 +32,7 @@ FIXTURE_DIR="$FX" \
   HERDR_SOCKET_PATH="$FX/herdr.sock" \
   OMARCHY_THEME_DIR="$FX/theme" \
   PATH="$FX/bin:$PATH" \
-  XDG_STATE_HOME="$FX/state" XDG_CONFIG_HOME="$FX/cfg" \
+  XDG_STATE_HOME="$FX/state" XDG_CONFIG_HOME="$FX/cfg" XDG_CACHE_HOME="$FX/cache" \
   "$TARGET/debug/herdr-planner" --port "$PORT" --data "$FX/board" >"$FX/server.log" 2>&1 &
 SERVER=$!
 READY=
@@ -53,7 +53,7 @@ FIXTURE_DIR="$FX" \
   HERDR_SOCKET_PATH="$FX/herdr.sock" \
   OMARCHY_THEME_DIR="$FX/theme" \
   PATH="$FX/bin:$PATH" \
-  XDG_STATE_HOME="$FX/state-auth" XDG_CONFIG_HOME="$FX/cfg-auth" \
+  XDG_STATE_HOME="$FX/state-auth" XDG_CONFIG_HOME="$FX/cfg-auth" XDG_CACHE_HOME="$FX/cache" \
   "$TARGET/debug/herdr-planner" --port "$AUTH_PORT" --data "$FX/board" >"$FX/server-auth.log" 2>&1 &
 AUTH_SERVER=$!
 READY=
