@@ -484,6 +484,44 @@ const imagePaths = imageTell.text.split('\n').filter((l) => l.startsWith(join(fi
 check('the Coordinator message carries both absolute image paths', imageTell.text.includes('вот скриншоты') && imagePaths.length === 2, imageTell.text.replace(/\n/g, ' | '));
 check('the image files exist on this machine', imagePaths.length === 2 && imagePaths.every(existsSync));
 check('the stored images are really PNG', imagePaths.every((p) => readFileSync(p).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))));
+
+// A long history must open at its end: the newest message and the reply are
+// what the chat is for, and the log is shorter than its contents.
+for (let i = 0; i < 8; i++) {
+  const sentOne = await api('/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: `история ${i}` }),
+  });
+  if (sentOne[0] !== 200) check(`history message ${i} is accepted`, false, JSON.stringify(sentOne));
+}
+await sleep(900);
+await send('Page.reload');
+await sleep(2400);
+const chatEnd = await evalJs(`(() => {
+  const e = document.querySelector('#clog');
+  const last = [...e.querySelectorAll('.you')].at(-1);
+  const lr = last && last.getBoundingClientRect();
+  const er = e.getBoundingClientRect();
+  const reps = [...e.querySelectorAll('.rep')];
+  const rr = reps.at(-1) && reps.at(-1).getBoundingClientRect();
+  const visible = (r) => !!r && r.bottom <= er.bottom + 1 && r.top >= er.top - 1;
+  return {
+    overflow: e.scrollHeight > e.clientHeight + 20,
+    atEnd: e.scrollHeight - e.scrollTop - e.clientHeight < 4,
+    lastVisible: visible(lr),
+    replyVisible: visible(rr),
+    lastText: last?.innerText.slice(0, 80) || '',
+    scrollTop: e.scrollTop, scrollHeight: e.scrollHeight, clientHeight: e.clientHeight,
+  };
+})()`);
+check('a long chat history opens at the newest message', chatEnd.overflow && chatEnd.atEnd && chatEnd.lastVisible && chatEnd.replyVisible, JSON.stringify(chatEnd));
+await evalJs('document.querySelector("#ask-in").value = "после перезагрузки"; document.querySelector("#ask").requestSubmit()');
+check('sending scrolls the chat to the new message', await waitFor(`(() => {
+  const e = document.querySelector('#clog');
+  const texts = [...e.querySelectorAll('.you .you-text')];
+  return texts.at(-1)?.textContent.includes('после перезагрузки') && e.scrollHeight - e.scrollTop - e.clientHeight < 4;
+})()`, 8000), await evalJs(`(() => { const e = document.querySelector('#clog'); return { top: e.scrollTop, h: e.scrollHeight, c: e.clientHeight }; })()`));
 await click('[data-act="archive-view"]');
 check('the archive view lists tasks', await waitFor('document.querySelectorAll(".arc-row").length > 0', 5000), await evalJs('document.querySelectorAll(".arc-row").length'));
 const archivedBefore = await stateApi();

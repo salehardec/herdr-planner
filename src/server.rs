@@ -679,20 +679,12 @@ async fn api_attach(
                         break;
                     }
                     Err(e) => {
-                        return error(
-                            StatusCode::BAD_REQUEST,
-                            format!("could not read the upload: {e}"),
-                        )
+                        return error(e.status(), format!("could not read the upload: {e}"))
                     }
                 }
             }
             Ok(None) => break,
-            Err(e) => {
-                return error(
-                    StatusCode::BAD_REQUEST,
-                    format!("could not read the upload: {e}"),
-                )
-            }
+            Err(e) => return error(e.status(), format!("could not read the upload: {e}")),
         }
     }
     let Some((name, bytes)) = upload else {
@@ -722,11 +714,13 @@ async fn api_attach(
     // Keep the folder bounded; the old files are no longer needed by any chat
     // entry the page shows (history is at most 20 messages old).
     let cleanup_dir = dir.clone();
+    let app2 = app.clone();
     tokio::spawn(async move {
         let _ = tokio::task::spawn_blocking(move || {
             attachments::cleanup(&cleanup_dir, SystemTime::now())
         })
         .await;
+        app::prune_chat_attachments(&app2).await;
     });
     Json(json!({"ok": true, "attachment": attachment})).into_response()
 }

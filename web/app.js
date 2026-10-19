@@ -93,6 +93,7 @@ const state = {
   attSeq: 0,
   sending: false,
   chatError: '',
+  chatPinned: true,
   tellDraft: {},
   expanded: false,
   refreshing: false,
@@ -687,6 +688,12 @@ function syncSend() {
   send.dataset.ready = String(typed || files);
 }
 
+/** True when the log is at (or within a line of) the newest message. */
+function chatFollowsEnd() {
+  const el = $('clog');
+  return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+
 function renderAttach() {
   const list = $('attach');
   if (!list) return;
@@ -855,8 +862,16 @@ function renderConsole() {
   } else if (!log) {
     log += `<div class="rep empty"><span class="pr">›</span><span class="tx">Скажи Координатору, что сделать, — ответ появится здесь.</span></div>`;
   }
-  $('clog').innerHTML = log;
-  $('clog').classList.toggle('expanded', state.expanded);
+  const logEl = $('clog');
+  const follow = state.chatPinned !== false;
+  const keepTop = logEl.scrollTop;
+  logEl.innerHTML = log;
+  logEl.classList.toggle('expanded', state.expanded);
+  // The history starts at the top unless we put the view at its end: a full
+  // log otherwise hides both the message just sent and the Coordinator's reply.
+  if (follow) logEl.scrollTop = logEl.scrollHeight;
+  else logEl.scrollTop = Math.min(keepTop, Math.max(0, logEl.scrollHeight - logEl.clientHeight));
+  state.chatPinned = follow;
 
   const variants = $('cvariants');
   if (options.length) {
@@ -889,6 +904,7 @@ function setupChat() {
     ta.style.height = '18px';
     ta.style.height = Math.min(ta.scrollHeight, 76) + 'px';
   };
+  $('clog').addEventListener('scroll', () => { state.chatPinned = chatFollowsEnd(); });
   ta.addEventListener('input', sync);
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); }
@@ -901,6 +917,8 @@ function setupChat() {
     const text = ta.value.trim();
     if (!text && !state.pending.length) return;
     state.sending = true;
+    // Sending is always an explicit request to look at the newest message.
+    state.chatPinned = true;
     try {
       const pending = [...state.pending];
       await Promise.all(pending.map((p) => p.task).filter(Boolean));

@@ -129,6 +129,8 @@ check('an upload without a file is refused', empty.status === 400, String(empty.
 const huge = Buffer.alloc(10 * 1024 * 1024 + 1, 0);
 const oversized = await upload(form(huge, 'big.png', 'image/png'));
 check('an image over 10 MB is refused', oversized.status === 413, String(oversized.status));
+const overBody = await upload(form(Buffer.alloc(11 * 1024 * 1024 + 1, 0), 'huge.png', 'image/png'));
+check('a body over the request limit is 413 too', overBody.status === 413, String(overBody.status));
 
 const chat = await fetch(base + '/api/chat', {
   method: 'POST',
