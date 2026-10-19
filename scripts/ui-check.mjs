@@ -82,6 +82,7 @@ const lastCall = (file = 'commands.jsonl') => calls(file).at(-1);
 const stateApi = () => evalJs('fetch("/api/state").then(r => r.json())');
 const fly = async (target) => { await evalJs(`world.flyTo(${JSON.stringify(target)})`); await sleep(250); };
 const debug = () => evalJs('window.world ? world.debug() : null');
+const clearToasts = () => evalJs('document.querySelector("#toasts").replaceChildren(); true');
 const LAB_STATS = `(() => {
   const els = [...document.querySelectorAll('.lbl3d[data-id^="alpha/"]')];
   const rects = els.map((e) => ({ id: e.dataset.id, cls: e.className, r: e.getBoundingClientRect(), p: world.screenOf(e.dataset.id) }));
@@ -167,6 +168,7 @@ check('one world arc per agent with limits', limitsDebug?.limitArcs === 1, JSON.
 check('a 95%+ window makes the halo critical', limitsDebug?.limitCrit === true, JSON.stringify(limitsDebug && { crit: limitsDebug.limitCrit }));
 const chipText = (await text('#hud-limits')).replace(/\s+/g, ' ');
 check('the chip names the worst window and its remainder', /3\s*%/.test(chipText) && /Fable Weekly/.test(chipText), chipText);
+await clearToasts();
 await click('#hud-limits');
 check('the limits panel opens', await waitFor('!!document.querySelector(".pop.limits")', 3000));
 // The panel must be seen, not merely present: Focus is open on load and the
@@ -461,10 +463,14 @@ await sleep(500); await evalJs('window.dispatchEvent(new Event("resize")); true'
 check('below 900px the world is narrow', await evalJs('document.querySelector("#win").classList.contains("narrow")'), `innerWidth=${await evalJs('innerWidth')}`);
 check('the canvas keeps the whole screen', await evalJs('Math.abs(document.querySelector("#scene").getBoundingClientRect().width - innerWidth) < 2'));
 check('the chat docks at the bottom on a narrow screen', await evalJs('document.querySelector("#console").parentElement.id === "console-dock"'));
+// Focus is a z-index:40 overlay at this width; the limits panel must beat it.
+await fly('alpha/6');
+check('Focus is open on a narrow screen', await waitFor('!document.querySelector("#focus").hidden', 5000));
+await clearToasts();
 await click('#hud-limits');
 check('the limits panel opens on a narrow screen', await waitFor('!!document.querySelector(".pop.limits")', 3000));
 const narrowLimits = await evalJs(LIMITS_FIT);
-check('the limits panel fits a narrow screen', narrowLimits.ok === true, JSON.stringify(narrowLimits));
+check('the limits panel is above open Focus on a narrow screen', narrowLimits.ok === true && narrowLimits.focusHidden === false, JSON.stringify(narrowLimits));
 check('the first window is reachable on a narrow screen', (await text('.pop.limits')).includes('Session (5-hour)') && (await evalJs('document.querySelector(".pop.limits").scrollTop === 0')));
 await click('#hud-limits');
 check('the chip closes the narrow limits panel', await waitFor('!document.querySelector(".pop.limits")', 3000));
@@ -473,10 +479,13 @@ await shot('world-narrow.png');
 // A phone-width viewport is the remote case the task asks to keep working.
 await send('Emulation.setDeviceMetricsOverride', { width: 500, height: 900, screenWidth: 500, screenHeight: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(400); await evalJs('window.dispatchEvent(new Event("resize")); true'); await sleep(700);
+await fly('alpha/6');
+await waitFor('!document.querySelector("#focus").hidden', 5000);
+await clearToasts();
 await click('#hud-limits');
 check('the limits panel opens at phone width', await waitFor('!!document.querySelector(".pop.limits")', 3000));
 const phoneLimits = await evalJs(LIMITS_FIT);
-check('the limits panel fits a phone-width screen', phoneLimits.ok === true, JSON.stringify(phoneLimits));
+check('the limits panel is above open Focus at phone width', phoneLimits.ok === true && phoneLimits.focusHidden === false, JSON.stringify(phoneLimits));
 await click('#hud-limits');
 await waitFor('!document.querySelector(".pop.limits")', 3000);
 await send('Emulation.clearDeviceMetricsOverride');

@@ -202,7 +202,7 @@ button{cursor:pointer}
 .tool[aria-disabled="true"]{opacity:.5;border-style:dashed;cursor:not-allowed}
 .tool[aria-pressed="true"]{color:var(--pl-title);border-color:var(--pl-accent);box-shadow:0 0 0 1px var(--pl-accent) inset}
 .who{color:var(--pl-faint);font-size:10.5px}
-.pop{position:absolute;right:14px;top:112px;z-index:30;width:360px;padding:10px 12px;border:1px solid var(--pl-line);border-radius:8px;background:var(--pl-panel-solid);box-shadow:0 12px 30px rgba(0,0,0,.35);color:var(--pl-dim);line-height:1.5;pointer-events:auto}
+.pop{position:absolute;right:14px;top:112px;z-index:50;width:360px;padding:10px 12px;border:1px solid var(--pl-line);border-radius:8px;background:var(--pl-panel-solid);box-shadow:0 12px 30px rgba(0,0,0,.35);color:var(--pl-dim);line-height:1.5;pointer-events:auto}
 .pop b{color:var(--pl-title);font-weight:600}
 .qlist{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .qp{display:inline-flex;gap:6px;align-items:center;padding:2px 8px;border:1px solid var(--pl-line);border-radius:10px;color:var(--pl-dim)}
