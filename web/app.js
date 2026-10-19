@@ -389,10 +389,30 @@ function renderTop() {
       <button class="tool" data-act="help" type="button">${gl('help')}Клавиши</button>
       ${limitsChipHTML()}
       ${state.auth.required ? `<span class="who">${esc(state.auth.user)}</span><button class="tool" data-act="logout" type="button">${gl('logout')}Выйти</button>` : ''}
-    </div>
-    ${pop}`;
+    </div>`;
+  // Popovers live outside the HUD: .hud is a z-index:10 stacking context, so
+  // a popover inside it cannot rise above .focus (z-index:20).
+  $('pop').innerHTML = pop;
+  placePop();
   $('banner').innerHTML = state.board.ok ? '' : `<div class="banner"><span>${gl('failed')}</span><span class="sp">Доска не отвечает — показаны данные от ${timeOf(state.board.stale_at) || '—'}; действия выключены.</span><button class="tool" data-act="refresh" type="button">${gl('refresh')}Повторить</button></div>`;
   document.title = (s.attention ? `(${s.attention}) ` : '') + 'Herdr Planner';
+}
+
+/// Desktop popovers hang below the HUD; the limits one starts under its chip,
+/// so it never covers the control that closes it. On a narrow screen CSS
+/// anchors it to the bottom of the viewport instead.
+function placePop() {
+  const host = $('pop');
+  const el = host && host.querySelector('.pop');
+  if (!el) return;
+  el.style.top = '';
+  el.style.right = '';
+  if (state.pop !== 'limits' || innerWidth <= 900) return;
+  const chip = $('hud-limits');
+  if (!chip) return;
+  const r = chip.getBoundingClientRect();
+  el.style.top = Math.round(r.bottom + 5) + 'px';
+  el.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px';
 }
 
 function plural(n, one, few, many) {

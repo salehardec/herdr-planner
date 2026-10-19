@@ -43,6 +43,12 @@ async function waitForChrome() {
 
 let ws; let id = 0; const pending = new Map(); const errors = [];
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+let lastNavAt = 0;
+const navigate = async (url, ms) => {
+  lastNavAt = Date.now();
+  await send('Page.navigate', { url });
+  await sleep(ms);
+};
 const keyText = async (ch) => {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', text: ch, key: ch });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
@@ -89,6 +95,23 @@ const LAB_STATS = `(() => {
   const full = rects.filter((x) => { const c = x.cls.split(' '); return !c.includes('compact') && !c.includes('dot'); }).length;
   return { count: rects.length, overlaps, over, below, full, camera: world.debug().camera, view: world.debug().view };
 })()`;
+const LIMITS_FIT = `(() => {
+  const p = document.querySelector('.pop.limits');
+  if (!p) return { ok: false };
+  const r = p.getBoundingClientRect();
+  const hit = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && p.contains(h); };
+  const inView = r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  const topHit = hit(r.left + r.width / 2, r.top + 8);
+  const bottomHit = hit(r.left + r.width / 2, r.bottom - 8);
+  const atBottom = document.elementFromPoint(r.left + r.width / 2, r.bottom - 8);
+  return {
+    ok: inView && topHit && bottomHit, inView, topHit, bottomHit,
+    top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight,
+    bottomEl: atBottom ? atBottom.tagName + '.' + atBottom.className : null,
+    focusHidden: document.querySelector('#focus').hidden,
+    rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+  };
+})()`;
 async function waitLog(pred, ms = 8000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (pred()) return true; await sleep(120); }
@@ -104,10 +127,12 @@ ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
   else if (m.method === 'Runtime.exceptionThrown') {
-    // The checks navigate between pages while an evaluated `fetch` may still
-    // be in flight; that rejection is harness noise, not a page error.
+    // An evaluated fetch can be cut off by the page navigation that follows a
+    // check; that abort is harness noise, not a page error. Keep every other
+    // failure, and only forgive it for a short window around a navigation.
     const text = m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'exception';
-    if (!String(text).includes('Failed to fetch')) errors.push(text);
+    const navigationAbort = String(text).includes('Failed to fetch') && Date.now() - lastNavAt < 4000;
+    if (!navigationAbort) errors.push(text);
   }
   else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args?.map((a) => a.value || a.description).join(' '));
   else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') {
@@ -119,8 +144,7 @@ ws.onmessage = (e) => {
 await send('Runtime.enable');
 await send('Log.enable');
 await send('Page.enable');
-await send('Page.navigate', { url: base + '/' });
-await sleep(2200);
+await navigate(base + '/', 2200);
 check('the world starts', await waitFor('window.world && world.debug().planets > 0', 12000));
 check('the page has a title and no console errors', (await evalJs('document.title')).includes('Herdr Planner') && errors.length === 0, errors.slice(0, 2).join('; '));
 check('the world fills the viewport', await evalJs('Math.abs(document.querySelector("#win").getBoundingClientRect().width - innerWidth) < 2'));
@@ -145,6 +169,27 @@ const chipText = (await text('#hud-limits')).replace(/\s+/g, ' ');
 check('the chip names the worst window and its remainder', /3\s*%/.test(chipText) && /Fable Weekly/.test(chipText), chipText);
 await click('#hud-limits');
 check('the limits panel opens', await waitFor('!!document.querySelector(".pop.limits")', 3000));
+// The panel must be seen, not merely present: Focus is open on load and the
+// HUD used to be a stacking context that kept the popover underneath it.
+const limitsBox = await evalJs(`(() => {
+  const p = document.querySelector('.pop.limits');
+  if (!p) return { ok: false };
+  const r = p.getBoundingClientRect();
+  const hit = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && p.contains(h); };
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const chip = document.querySelector('#hud-limits');
+  const cr = chip.getBoundingClientRect();
+  const chipHit = document.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
+  const inView = r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  return {
+    inView, top: hit(x, r.top + 8), center: hit(x, y), bottom: hit(r.right - 8, r.bottom - 8),
+    chip: !!chipHit && (chipHit === chip || chip.contains(chipHit)),
+    rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+    focusOpen: !document.querySelector('#focus').hidden,
+  };
+})()`);
+check('the limits panel is above Focus and fully in view', limitsBox.inView && limitsBox.top && limitsBox.center && limitsBox.bottom, JSON.stringify(limitsBox));
+check('the open limits panel does not cover its own chip', limitsBox.chip === true, JSON.stringify(limitsBox));
 const limitsText = (await text('.pop.limits')).replace(/\s+/g, ' ');
 check('the panel lists Claude, omp and pi', /Claude/.test(limitsText) && /OMP/.test(limitsText) && /Pi/.test(limitsText), limitsText.slice(0, 240));
 check('remaining is the inverse of the used share', /осталось 79 %/.test(limitsText) && /осталось 9 %/.test(limitsText) && /осталось 3 %/.test(limitsText), limitsText.slice(0, 260));
@@ -360,8 +405,7 @@ check('the folder button opens yazi in the worktree', calls('terminal.jsonl').so
 
 const remoteURL = `${new URL(base).protocol}//remote.test:${new URL(base).port}/`;
 const terminalsBefore = calls('terminal.jsonl').length;
-await send('Page.navigate', { url: remoteURL });
-await sleep(2200);
+await navigate(remoteURL, 2200);
 check('a non-loopback page is a remote client', await waitFor('window.plannerDebug && plannerDebug().local === false', 5000), JSON.stringify(await evalJs('window.plannerDebug && plannerDebug()')));
 check('a remote page still shows the limits chip', await waitFor('document.querySelector("#hud-limits")?.innerText.includes("3%")', 8000), await text('#hud-limits'));
 await fly('alpha/6');
@@ -371,8 +415,7 @@ check('a remote file button does not start yazi', calls('terminal.jsonl').length
 await fly('alpha/2');
 await evalJs('document.querySelector("#tell").value = "удалённый ответ"; document.querySelector("[data-act=\\"tell-agent\\"]").click()');
 check('a remote client answers a question', await waitLog(() => calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[3] === 'удалённый ответ'), 8000), JSON.stringify(lastCall()));
-await send('Page.navigate', { url: base + '/' });
-await sleep(800);
+await navigate(base + '/', 800);
 check('the world is back after the remote visit', await waitFor('window.world && world.debug().planets > 0 && world.debug().labels > 0', 20000), JSON.stringify({ d: await debug(), labels: await evalJs('document.querySelectorAll(".lbl3d").length') }));
 
 // Universe view: keys above planets, not full labels over them.
@@ -418,12 +461,28 @@ await sleep(500); await evalJs('window.dispatchEvent(new Event("resize")); true'
 check('below 900px the world is narrow', await evalJs('document.querySelector("#win").classList.contains("narrow")'), `innerWidth=${await evalJs('innerWidth')}`);
 check('the canvas keeps the whole screen', await evalJs('Math.abs(document.querySelector("#scene").getBoundingClientRect().width - innerWidth) < 2'));
 check('the chat docks at the bottom on a narrow screen', await evalJs('document.querySelector("#console").parentElement.id === "console-dock"'));
+await click('#hud-limits');
+check('the limits panel opens on a narrow screen', await waitFor('!!document.querySelector(".pop.limits")', 3000));
+const narrowLimits = await evalJs(LIMITS_FIT);
+check('the limits panel fits a narrow screen', narrowLimits.ok === true, JSON.stringify(narrowLimits));
+check('the first window is reachable on a narrow screen', (await text('.pop.limits')).includes('Session (5-hour)') && (await evalJs('document.querySelector(".pop.limits").scrollTop === 0')));
+await click('#hud-limits');
+check('the chip closes the narrow limits panel', await waitFor('!document.querySelector(".pop.limits")', 3000));
 await shot('world-narrow.png');
+
+// A phone-width viewport is the remote case the task asks to keep working.
+await send('Emulation.setDeviceMetricsOverride', { width: 500, height: 900, screenWidth: 500, screenHeight: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(400); await evalJs('window.dispatchEvent(new Event("resize")); true'); await sleep(700);
+await click('#hud-limits');
+check('the limits panel opens at phone width', await waitFor('!!document.querySelector(".pop.limits")', 3000));
+const phoneLimits = await evalJs(LIMITS_FIT);
+check('the limits panel fits a phone-width screen', phoneLimits.ok === true, JSON.stringify(phoneLimits));
+await click('#hud-limits');
+await waitFor('!document.querySelector(".pop.limits")', 3000);
 await send('Emulation.clearDeviceMetricsOverride');
 await sleep(400);
 
-await send('Page.navigate', { url: base + '/?calm' });
-await sleep(2200);
+await navigate(base + '/?calm', 2200);
 check('?calm turns the world simple', await evalJs('world.debug().simple === true && document.querySelector("#win").classList.contains("calm")'));
 await shot('world-calm.png');
 check('no console errors after the whole run', errors.length === 0, errors.slice(0, 3).join('; '));

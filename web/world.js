@@ -959,7 +959,12 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
   }
 
   function worstWindow(agent) {
-    const windows = Array.isArray(agent && agent.limits) ? agent.limits : [];
+    const now = Date.now();
+    const windows = (Array.isArray(agent && agent.limits) ? agent.limits : [])
+      // A window whose reset has passed is no longer being spent; the next
+      // Omarchy scan replaces it. Skip it here for the same reason the HUD
+      // chip and /api/limits do.
+      .filter((w) => !w.resets_at_ms || w.resets_at_ms > now);
     return windows.reduce((best, w) => (!best || Number(w.percent) > Number(best.percent) ? w : best), null);
   }
 
