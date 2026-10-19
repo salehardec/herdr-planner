@@ -344,6 +344,8 @@ async fn api_details(State(app): State<Shared>, Query(q): Query<DetailsQuery>) -
 #[derive(Deserialize)]
 struct ScreenQuery {
     target: Option<String>,
+    /// `reviewer` selects the board's `<agent>-r` reviewer pane; otherwise the worker.
+    role: Option<String>,
 }
 
 /// The text an agent shows in its own terminal, through `herdr agent read`.
@@ -353,7 +355,7 @@ async fn api_coordinator_screen(
     Query(q): Query<ScreenQuery>,
 ) -> Response {
     let target = q.target.as_deref().unwrap_or("coordinator");
-    let name = match agent_name(target) {
+    let name = match agent_name(target, q.role.as_deref()) {
         Ok(name) => name,
         Err(e) => return error(StatusCode::BAD_REQUEST, e),
     };
@@ -391,7 +393,7 @@ async fn api_coordinator_screen(
 }
 
 /// `sw-coordinator` for the Coordinator, `sw-<repo>-<n>` for a task's agent.
-fn agent_name(target: &str) -> Result<String, String> {
+fn agent_name(target: &str, role: Option<&str>) -> Result<String, String> {
     if target == "coordinator" {
         return Ok("sw-coordinator".into());
     }
@@ -399,11 +401,13 @@ fn agent_name(target: &str) -> Result<String, String> {
     if !board::valid_id(id) || !id.contains('/') {
         return Err("bad task id".into());
     }
-    Ok(format!(
-        "sw-{}-{}",
-        board::repo_of(id),
-        board::number_of(id)
-    ))
+    let base = format!("sw-{}-{}", board::repo_of(id), board::number_of(id));
+    // The board keeps a task's reviewer in `<worker>-r` (finish/review_once.rs).
+    if role == Some("reviewer") {
+        Ok(format!("{base}-r"))
+    } else {
+        Ok(base)
+    }
 }
 
 fn valid_todo_id(id: &str) -> bool {
@@ -561,6 +565,8 @@ struct ActionBody {
     keys: Option<Vec<String>>,
     /// `coordinator` or a task id, for `keys` and the screen endpoint.
     target: Option<String>,
+    /// `reviewer` asks for `<agent>-r`; the worker is the default.
+    role: Option<String>,
 }
 
 async fn api_action(
@@ -751,7 +757,7 @@ async fn api_action(
         }
         "keys" => {
             let target = body.target.as_deref().unwrap_or("coordinator");
-            let name = match agent_name(target) {
+            let name = match agent_name(target, body.role.as_deref()) {
                 Ok(name) => name,
                 Err(e) => return error(StatusCode::BAD_REQUEST, e),
             };
@@ -989,11 +995,18 @@ mod tests {
 
     #[test]
     fn agent_names_follow_the_board() {
-        assert_eq!(agent_name("coordinator").unwrap(), "sw-coordinator");
-        assert_eq!(agent_name("alpha/6").unwrap(), "sw-alpha-6");
-        assert_eq!(agent_name("herdr-planner/7").unwrap(), "sw-herdr-planner-7");
-        assert!(agent_name("--all").is_err());
-        assert!(agent_name("nothing").is_err());
+        assert_eq!(agent_name("coordinator", None).unwrap(), "sw-coordinator");
+        assert_eq!(agent_name("alpha/6", None).unwrap(), "sw-alpha-6");
+        assert_eq!(
+            agent_name("alpha/6", Some("reviewer")).unwrap(),
+            "sw-alpha-6-r"
+        );
+        assert_eq!(
+            agent_name("herdr-planner/7", None).unwrap(),
+            "sw-herdr-planner-7"
+        );
+        assert!(agent_name("--all", None).is_err());
+        assert!(agent_name("nothing", None).is_err());
     }
 
     #[test]

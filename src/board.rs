@@ -476,8 +476,12 @@ pub fn apply_tags(tasks: &mut [Task], tags: &[String]) {
 pub struct Link {
     pub from: String,
     pub to: String,
-    /// `waiting` (the task is not done yet), `done` (it is), `far` (another machine / unknown).
+    /// `waiting` (the task is not done yet), `done` (it is), `far` (another machine /
+    /// an archived task / an unknown tag).
     pub kind: String,
+    /// How to name `from` in the world: a tag for an archived task, a machine ref for far.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
 }
 
 /// `herdr-projects after ID` prints `ID: waits for TAG (done), TAG`, or
@@ -556,7 +560,7 @@ pub fn links_from(after: &BTreeMap<String, Vec<String>>, tasks: &[Task]) -> Vec<
     let mut out: Vec<Link> = Vec::new();
     for (to, tags) in after {
         for tag in tags {
-            let (from, kind) = match by_tag.get(tag.as_str()) {
+            let (from, kind, label) = match by_tag.get(tag.as_str()) {
                 Some(t) if !t.archived => (
                     t.id.clone(),
                     if t.status == Status::Done {
@@ -564,13 +568,18 @@ pub fn links_from(after: &BTreeMap<String, Vec<String>>, tasks: &[Task]) -> Vec<
                     } else {
                         "waiting"
                     },
+                    t.tag.clone(),
                 ),
-                _ => (tag.clone(), "far"),
+                // An archived task is still a real id the board accepts: draw it as
+                // a far/star node, but keep its id so later link edits can resend it.
+                Some(t) => (t.id.clone(), "far", t.tag.clone()),
+                None => (tag.clone(), "far", tag.clone()),
             };
             let link = Link {
                 from,
                 to: to.clone(),
                 kind: kind.to_string(),
+                label,
             };
             if !out.contains(&link) {
                 out.push(link);
@@ -1089,7 +1098,8 @@ mod tests {
             Link {
                 from: "a/1".into(),
                 to: "a/2".into(),
-                kind: "done".into()
+                kind: "done".into(),
+                label: "A-1".into()
             }
         );
         assert_eq!(
@@ -1097,7 +1107,8 @@ mod tests {
             Link {
                 from: "b/1".into(),
                 to: "a/4".into(),
-                kind: "waiting".into()
+                kind: "waiting".into(),
+                label: "B-1".into()
             }
         );
         assert_eq!(
@@ -1105,14 +1116,20 @@ mod tests {
             Link {
                 from: "vm-str:ELA-3".into(),
                 to: "a/4".into(),
-                kind: "far".into()
+                kind: "far".into(),
+                label: "vm-str:ELA-3".into()
             }
         );
-        // An archived predecessor is not drawn as a planet.
+        // An archived predecessor is not drawn as a planet, but keeps its id so a
+        // later link edit may resend it.
         let mut archived = tasks[0].clone();
         archived.archived = true;
         let one = vec![archived];
-        assert_eq!(links_from(&after, &one)[0].kind, "far");
+        let a = &links_from(&after, &one)[0];
+        assert_eq!(
+            (a.kind.as_str(), a.from.as_str(), a.label.as_str()),
+            ("far", "a/1", "A-1")
+        );
     }
 
     #[test]

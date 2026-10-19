@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseOptions } from '../web/requests.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:7117';
 const shots = process.argv[3] || null;
@@ -28,6 +29,10 @@ function check(name, ok, extra = '') {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
   if (!ok) failed++;
 }
+check('plain bullets are not answer options', parseOptions('Сделал:\n- обновил README\n- поправил тесты\n\nВсё ок? Это всё.').length === 0);
+check('bullets under a question are not options', parseOptions('Что делаем?\n- один\n- два').length === 0);
+check('numbered options after the question are answers', JSON.stringify(parseOptions('Что делаем?\n1) **Да**\n2) `Нет`')) === JSON.stringify([{ label: '1)', value: 'Да' }, { label: '2)', value: 'Нет' }]));
+
 async function waitForChrome() {
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(`http://127.0.0.1:${port}/json/version`); if (r.ok) return; } catch {}
@@ -38,6 +43,10 @@ async function waitForChrome() {
 
 let ws; let id = 0; const pending = new Map(); const errors = [];
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const keyText = async (ch) => {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', text: ch, key: ch });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+};
 const evalJs = async (expr) => {
   const reply = await Promise.race([
     send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }),
@@ -130,7 +139,10 @@ check('the board grew by one task', rowsAfter === rowsBefore + 1, `${rowsBefore}
 
 // Editing and removing an item.
 await evalJs(`(() => { const s = document.querySelector('[data-todo-text="t2"]'); s.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()`);
-await evalJs(`(() => { const i = document.querySelector('.todo-item .edit'); if (!i) return false; i.value = 'Тёмная тема и настройки'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+await evalJs(`(() => { const i = document.querySelector('.todo-item .edit'); if (!i) return false; i.value = 'Тёмная тема и настройки'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+await sleep(5200);
+check('a todo editor survives the 4-second refresh', await evalJs('!!document.querySelector(".todo-item .edit") && document.activeElement.classList.contains("edit")'), JSON.stringify({ input: await evalJs('!!document.querySelector(".todo-item .edit")'), active: await evalJs('document.activeElement.className') }));
+await evalJs(`(() => { const i = document.querySelector('.todo-item .edit'); if (!i) return false; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
 let editedTodo = false;
 for (let i = 0; i < 40 && !editedTodo; i++) { if (todoFile().some((x) => x.text === 'Тёмная тема и настройки')) editedTodo = true; else await sleep(150); }
 check('a todo item can be edited', editedTodo, JSON.stringify(todoFile()));
@@ -146,6 +158,20 @@ const labelOk = await waitFor(`(() => {
   return !!e && e.textContent.includes('ALP-2') && e.textContent.includes('Какую схему брать');
 })()`, 7000);
 check('a planet label carries its key and question', labelOk, JSON.stringify({ ids: await evalJs('[...document.querySelectorAll(".lbl3d[data-id]")].map(e=>e.dataset.id).slice(0,30)'), d: await debug() }));
+
+// A text answer survives the 4-second refresh, and the rest of the typing is
+// still text: a lost focus would turn 'д' into link mode.
+await fly('alpha/3');
+await click('#focus [data-act="answer"]');
+check('"return with remarks" focuses the answer field', await waitFor('document.activeElement.id === "tell"', 4000), await evalJs('document.activeElement.id'));
+await send('Input.insertText', { text: 'верни пла' });
+await sleep(5200);
+check('the answer field keeps focus across a refresh', await evalJs('document.activeElement.id === "tell"'), await evalJs('document.activeElement.tagName + "/" + (document.activeElement.id || "")'));
+await keyText('д');
+check('typing after a refresh stays in the field', await evalJs('document.querySelector("#tell").value.endsWith("д")'), await evalJs('document.querySelector("#tell").value'));
+check('a lost letter does not turn on link mode', await evalJs('plannerDebug().linkMode === false'));
+check('a lost letter opens no drawers and keeps Focus', await evalJs('document.querySelector("#drawer-log").hidden && document.querySelector("#drawer-wait").hidden && document.querySelector("#drawer-nav").hidden && !document.querySelector("#focus").hidden'));
+await evalJs('(() => { const i = document.querySelector("#tell"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
 // Fly to a working task: focus shows title, worktree and branch.
 await fly('alpha/6');
 check('a flight opens the focus panel with details', await waitFor('document.querySelector("#focus").innerText.includes("Миграция базы") && document.querySelector("#focus").innerText.includes("worktrees") && document.querySelector("#focus").innerText.includes("work/6")', 8000), (await text('#focus')).replace(/\s+/g, ' ').slice(0, 200));
@@ -229,6 +255,15 @@ check('the board logged fix and finish', calls().some((c) => c.argv[0] === 'fix'
 // Links: draw, refuse a circle, refuse an unknown task, remove, undo.
 await evalJs('world.connect("alpha/11", "alpha/6")');
 check('a drawn link reaches herdr-projects after', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.links.some(l => l.from === 'alpha/6' && l.to === 'alpha/11'))`, 12000), JSON.stringify((await debug())?.links));
+
+// A wait on an archived task keeps its id; later link edits must not send its tag.
+await evalJs('world.connect("alpha/11", "gamma/2")');
+check('a wait on an archived task is drawn as a far star', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.links.some(l => l.from === 'gamma/2' && l.to === 'alpha/11' && l.kind === 'far' && l.label === 'GAM-2'))`, 12000), JSON.stringify((await debug())?.links));
+await evalJs('world.connect("alpha/11", "alpha/9")');
+check('a later link edit keeps the archived wait', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.links.some(l => l.from === 'alpha/9' && l.to === 'alpha/11') && s.links.some(l => l.from === 'gamma/2' && l.to === 'alpha/11'))`, 12000), JSON.stringify((await debug())?.links));
+check('the after call carries the archived id, not its tag', await waitLog(() => calls().some((c) => c.argv[0] === 'after' && c.argv[1] === 'alpha/11' && String(c.argv[2]).includes('gamma/2')), 8000), JSON.stringify(lastCall()));
+check('no bad task reference for the archived wait', !(await evalJs('[...document.querySelectorAll(".toast")].some(t => t.innerText.includes("bad task reference"))')));
+
 const circleBefore = calls().filter((c) => c.argv[0] === 'after').length;
 await evalJs('world.connect("alpha/9", "alpha/10")');
 check('a circle is refused with the board words', await waitFor('[...document.querySelectorAll(".toast")].some(t => t.innerText.includes("wait on each other"))', 8000), await text('.toast'));
@@ -239,8 +274,8 @@ check('an unknown task writes no after', calls().filter((c) => c.argv[0] === 'af
 await fly('alpha/11');
 check('focus lists the link and offers removal', await waitFor('!!document.querySelector(\'#focus [data-act="after-remove"][data-from="alpha/6"]\')', 5000));
 await click('#focus [data-act="after-remove"][data-from="alpha/6"]');
-check('removing a link clears the wait', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => !s.links.some(l => l.to === 'alpha/11'))`, 12000));
-check('the board received after --clear', await waitLog(() => calls().some((c) => c.argv[0] === 'after' && c.argv[1] === 'alpha/11' && c.argv[2] === '--clear'), 8000), JSON.stringify(lastCall()));
+check('removing a link clears that wait, keeps the others', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => !s.links.some(l => l.from === 'alpha/6' && l.to === 'alpha/11') && s.links.some(l => l.from === 'gamma/2' && l.to === 'alpha/11') && s.links.some(l => l.from === 'alpha/9' && l.to === 'alpha/11'))`, 12000), JSON.stringify((await debug())?.links));
+check('the board received after with the remaining waits', await waitLog(() => calls().some((c) => c.argv[0] === 'after' && c.argv[1] === 'alpha/11' && String(c.argv[2]).includes('gamma/2') && !String(c.argv[2]).includes('alpha/6')), 8000), JSON.stringify(lastCall()));
 await evalJs('(() => { const t = [...document.querySelectorAll(".toast")].at(-1); const b = t && t.querySelector(".undo"); if (b) b.click(); return !!b; })()');
 check('undo restores the previous wait', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.links.some(l => l.from === 'alpha/6' && l.to === 'alpha/11'))`, 12000), JSON.stringify((await debug())?.links));
 
@@ -254,6 +289,14 @@ writeFileSync(join(fixture, 'state', 'dialog.txt'), '❯ May I remove the old br
 check('a Coordinator dialog is shown in the chat', await waitFor('!document.querySelector("#cdialog").hidden && document.querySelector("#cdialog").innerText.includes("May I remove the old branches")', 12000), await text('#cdialog'));
 await click('#cdialog [data-act="keys"][data-keys="enter"]');
 check('a key reaches herdr agent send-keys', await waitLog(() => calls('keys.jsonl').some((c) => c.target === 'sw-coordinator' && c.keys.includes('enter')), 8000), JSON.stringify(lastCall('keys.jsonl')));
+// The reviewer's pane is '<agent>-r', not the worker's.
+await fly('sigma/2');
+check('a reviewneeds request offers the reviewer screen', await waitFor('!!document.querySelector(\'#focus [data-act="screen"][data-role="reviewer"]\')', 6000));
+await click('#focus [data-act="screen"][data-role="reviewer"]');
+check('the reviewer screen is read from the -r agent', await waitLog(() => calls('herdr.jsonl').some((c) => c.argv[0] === 'agent' && c.argv[1] === 'read' && c.argv[2] === 'sw-sigma-2-r'), 8000), JSON.stringify(calls('herdr.jsonl').slice(-2)));
+check('reviewer keys go to the -r agent', await waitFor('!!document.querySelector(\'#focus [data-act="keys"][data-keys="enter"][data-role="reviewer"]\')', 5000));
+await click('#focus [data-act="keys"][data-keys="enter"][data-role="reviewer"]');
+check('reviewer send-keys names the -r agent', await waitLog(() => calls('keys.jsonl').some((c) => c.target === 'sw-sigma-2-r' && c.keys.includes('enter')), 8000), JSON.stringify(calls('keys.jsonl').slice(-2)));
 unlinkSync(join(fixture, 'state', 'coordinator-dialog'));
 
 // Yazi is local; a non-loopback page is remote and only shows the path.
@@ -277,6 +320,26 @@ check('a remote client answers a question', await waitLog(() => calls().some((c)
 await send('Page.navigate', { url: base + '/' });
 await sleep(800);
 check('the world is back after the remote visit', await waitFor('window.world && world.debug().planets > 0 && world.debug().labels > 0', 20000), JSON.stringify({ d: await debug(), labels: await evalJs('document.querySelectorAll(".lbl3d").length') }));
+
+// Universe view: keys above planets, not full labels over them.
+await evalJs('world.flyTo("alpha"); world.select(null); true');
+await sleep(1500);
+const lab = await evalJs(`(() => {
+  const els = [...document.querySelectorAll('.lbl3d[data-id^="alpha/"]')];
+  const rects = els.map((e) => ({ id: e.dataset.id, cls: e.className, r: e.getBoundingClientRect(), p: world.screenOf(e.dataset.id) }));
+  let overlaps = 0; const over = [];
+  const chips = rects.filter((x) => { const c = x.cls.split(' '); return c.includes('compact'); });
+  for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) {
+    const a = chips[i].r, b = chips[j].r;
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) { overlaps++; over.push([chips[i].id, chips[j].id]); }
+  }
+  const below = rects.filter((x) => x.p && x.r.bottom > x.p.y + 2).map((x) => x.id);
+  const full = rects.filter((x) => { const c = x.cls.split(' '); return !c.includes('compact') && !c.includes('dot'); }).length;
+  return { count: rects.length, overlaps, over, below, full, camera: world.debug().camera, view: world.debug().view, first: rects.slice(0, 2).map((x) => x.cls) };
+})()`);
+check('a universe view shows compact planet labels', lab && lab.count > 5 && lab.full <= 1, JSON.stringify(lab));
+check('planet labels do not overlap each other', lab && lab.overlaps === 0, JSON.stringify(lab));
+check('planet labels sit above their planets', lab && lab.below.length === 0, JSON.stringify(lab));
 
 // Filters, archive and restore.
 check('a stage filter button exists', await click('[data-stage="review"]'));

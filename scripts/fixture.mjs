@@ -237,21 +237,31 @@ if (cmd === 'list') {
 
 bin('herdr', `
 const [cmd, sub, ...rest] = process.argv.slice(2);
+const namesOf = (w) => {
+  const names = ['sw-coordinator'];
+  for (const r of w.rows) {
+    if (r.archivedAt) continue;
+    const base = 'sw-' + r.id.split('/')[0] + '-' + r.id.split('/')[1];
+    names.push(base);
+    if (r.stage === 'reviewneeds') names.push(base + '-r');
+  }
+  return names;
+};
 if (cmd === 'agent' && sub === 'list') {
   const w = world();
-  const names = ['sw-coordinator', ...w.rows.filter((r) => !r.archivedAt && r.app).map((r) => 'sw-' + r.id.split('/')[0] + '-' + r.id.split('/')[1])];
   log('herdr.jsonl', { argv: process.argv.slice(2) });
-  console.log(JSON.stringify({ id: 'cli:agent:list', result: { agents: names.map((name) => ({ name })) } }));
+  console.log(JSON.stringify({ id: 'cli:agent:list', result: { agents: namesOf(w).map((name) => ({ name })) } }));
   return;
 }
 if (cmd === 'agent' && sub === 'read') {
   log('herdr.jsonl', { argv: process.argv.slice(2) });
   const name = rest[0];
-  if (name !== 'sw-coordinator' && !name.startsWith('sw-')) { console.error('no such agent: ' + name); process.exit(1); }
+  if (!namesOf(world()).includes(name)) { console.error('no such agent: ' + name); process.exit(1); }
   console.log(fs.existsSync(path.join(D, 'state', 'dialog.txt')) ? fs.readFileSync(path.join(D, 'state', 'dialog.txt'), 'utf8') : '❯ May I continue?\\n  1. Yes\\n  2. No');
   return;
 }
 if (cmd === 'agent' && sub === 'send-keys') {
+  if (!namesOf(world()).includes(rest[0])) { console.error('no such agent: ' + rest[0]); process.exit(1); }
   log('keys.jsonl', { target: rest[0], keys: rest.slice(1) });
   console.log('sent');
   return;
