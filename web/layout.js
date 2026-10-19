@@ -85,7 +85,9 @@ export function computeLayout({ tasks, projects, showQuiet = true }) {
       const slot = i % SLOTS;
       const count = Math.min(SLOTS, live.length - orbit * SLOTS);
       const radius = 9 + orbit * 6.5;
-      const angle0 = ((hash(t.id) % 360) / 360) * Math.PI * 2 + (slot / count) * Math.PI * 2;
+      // Even slots plus a small stable jitter: planets never bunch up on an orbit.
+      const jitter = (((hash(t.id) % 40) - 20) / 360) * Math.PI * 2;
+      const angle0 = (slot / count) * Math.PI * 2 + jitter;
       const size = t.s === 'waiting' || t.s === 'failed' ? 2.3 : t.s === 'ready' || t.s === 'plan' ? 2.0 : 1.6;
       planets.push({
         id: t.id, tag: t.tag, title: t.title, s: t.s, agent: t.agent || '', repo: name,
@@ -95,10 +97,10 @@ export function computeLayout({ tasks, projects, showQuiet = true }) {
     const outer = planets.reduce((m, p) => Math.max(m, p.radius), 0);
     const universeR = Math.max(quiet ? 14 : 22, outer + 9);
     done.forEach((t, i) => {
-      const a2 = ((hash(t.id) % 360) / 360) * Math.PI * 2;
+      const jitter = (((hash(t.id) % 40) - 20) / 360) * Math.PI * 2;
       planets.push({
         id: t.id, tag: t.tag, title: t.title, s: 'done', agent: t.agent || '', repo: name,
-        line: t.line || '', num: t.n, orbit: -1, angle0: a2 + (i / Math.max(1, done.length)) * Math.PI * 2,
+        line: t.line || '', num: t.n, orbit: -1, angle0: (i / Math.max(1, done.length)) * Math.PI * 2 + jitter,
         radius: universeR + 6, size: 1.1, belt: true,
       });
     });

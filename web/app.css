@@ -105,7 +105,7 @@ button{cursor:pointer}
 .lbl3d .gl{width:11px;height:11px;color:var(--s-ink)}
 .lbl3d .ttl{display:block;color:var(--pl-dim);max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .lbl3d .line{display:block;color:var(--pl-faint);font-size:10px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-.lbl3d.compact{padding:2px 5px}
+.lbl3d.compact{padding:1px 4px;font-size:10px}
 .lbl3d.compact .ttl,.lbl3d.compact .line,.lbl3d.compact .ag{display:none}
 .lbl3d.dot{padding:0;border:0;background:transparent;box-shadow:none;backdrop-filter:none;border-radius:50%}
 .lbl3d.dot .in{gap:0}

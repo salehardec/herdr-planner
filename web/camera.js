@@ -40,14 +40,16 @@ export function createCamera({ canvas, simple = false, onChange = () => {} }) {
 
   function flyTo(pos, target, kind = 'overview') {
     view = kind;
-    if (isSimple) {
+    // A hidden tab gets no animation frames: go there at once so the LOD and
+    // the labels are right when the tab is looked at again.
+    if (isSimple || document.hidden) {
       camera.position.copy(pos);
       controls.target.copy(target);
       controls.update();
       onChange();
       return;
     }
-    tween = {
+    const t = {
       t0: performance.now(),
       dur: 700,
       fromPos: camera.position.clone(),
@@ -55,7 +57,17 @@ export function createCamera({ canvas, simple = false, onChange = () => {} }) {
       fromTarget: controls.target.clone(),
       toTarget: target.clone(),
     };
+    tween = t;
     controls.enabled = false;
+    // A throttled tab may not deliver animation frames: land anyway.
+    setTimeout(() => {
+      if (tween !== t) return;
+      camera.position.copy(t.toPos);
+      controls.target.copy(t.toTarget);
+      camera.lookAt(controls.target);
+      stopTween();
+      onChange();
+    }, 900);
   }
 
   function overview() {

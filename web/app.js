@@ -100,6 +100,7 @@ const state = {
   variantOptions: [],
   linkMode: false,
   dragTodo: null,
+  todoEditing: null,
   suppressFly: false,
 };
 
@@ -232,6 +233,8 @@ const timeOf = (ms) => {
   return pad(d.getHours()) + ':' + pad(d.getMinutes());
 };
 const keysHTML = (text) => esc(text).replace(/\b([A-Z][A-Z0-9]{1,6}-\d+)\b/g, (m) => `<button class="k" data-tag="${m}" type="button">${m}</button>`);
+const linkLabel = (l) => l.label || (l.kind === 'far' ? l.from : tagOf(l.from));
+const remoteLink = (l) => l.kind === 'far' && String(l.from).includes(':');
 
 function pushWorld() {
   if (!world) return;
@@ -417,21 +420,22 @@ function requestBlock(req, t) {
     const attempts = Array.isArray(d?.attempts) ? d.attempts : [];
     body += `<div class="picks">${attempts.length ? attempts.map((a) => `<div class="pick"><span class="l">${esc(a.letter)}</span><div><div>${esc(a.agent || '')}</div><div class="st ${a.standing === 'passed' ? 'pass' : a.standing === 'failed' ? 'fail' : ''}">${esc(a.standing || '')} · ${esc(a.stat || '')}</div></div><button class="btn" data-act="pick" data-id="${t.id}" data-letter="${esc(a.letter)}"${dis} type="button">Выбрать ${esc(a.letter)}</button><div class="links">${a.diff ? `<a href="${esc(a.diff)}" target="_blank" rel="noopener">diff</a>` : ''}${a.report ? `<a href="${esc(a.report)}" target="_blank" rel="noopener">отчёт</a>` : ''}</div></div>`).join('') : '<div class="hint">Попытки загружаются вместе с деталями…</div>'}</div>`;
   } else if (req.type === 'reviewneeds') {
-    body += screenBlock(t.id, `Показать экран ревьюера`);
+    body += screenBlock(t.id, 'Показать экран ревьюера', 'reviewer');
   }
   return `<div class="req s-${t.s}">${head}${body}</div>`;
 }
 
-function screenBlock(target, label) {
+function screenBlock(target, label, role = '') {
   const s = state.screen[target];
+  const r = role ? ` data-role="${esc(role)}"` : '';
   if (!s) {
     const busy = state.screenBusy[target];
-    return `<div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}" type="button"${busy ? ' aria-disabled="true"' : ''}>${gl('screen')}${esc(label)}</button><span class="hint">${busy ? 'читаю экран…' : 'Содержимое диалога доска не отдаёт: его читает herdr.'}</span></div>`;
+    return `<div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}"${r} type="button"${busy ? ' aria-disabled="true"' : ''}>${gl('screen')}${esc(label)}</button><span class="hint">${busy ? 'читаю экран…' : 'Содержимое диалога доска не отдаёт: его читает herdr.'}</span></div>`;
   }
   if (s.error) {
-    return `<div class="screen"><div class="hint">${esc(s.error)}</div><div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}" type="button">${gl('refresh')}Ещё раз</button></div></div>`;
+    return `<div class="screen"><div class="hint">${esc(s.error)}</div><div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}"${r} type="button">${gl('refresh')}Ещё раз</button></div></div>`;
   }
-  return `<div class="screen"><pre>${esc(s.text || '')}</pre><div class="keys">${['up', 'down', 'left', 'right', 'enter', 'esc', '1', '2', '3', 'y', 'n'].map((k) => `<button class="btn" data-act="keys" data-target="${esc(target)}" data-keys="${k}" type="button">${k === 'enter' ? '↵ Enter' : k === 'esc' ? 'Esc' : k}</button>`).join('')}</div><div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}" type="button">${gl('refresh')}Обновить экран</button></div></div>`;
+  return `<div class="screen"><pre>${esc(s.text || '')}</pre><div class="keys">${['up', 'down', 'left', 'right', 'enter', 'esc', '1', '2', '3', 'y', 'n'].map((k) => `<button class="btn" data-act="keys" data-target="${esc(target)}" data-keys="${k}"${r} type="button">${k === 'enter' ? '↵ Enter' : k === 'esc' ? 'Esc' : k}</button>`).join('')}</div><div class="row"><button class="btn" data-act="screen" data-target="${esc(target)}"${r} type="button">${gl('refresh')}Обновить экран</button></div></div>`;
 }
 
 /* ───────── focus ───────── */
@@ -446,6 +450,10 @@ function renderFocus(keepScroll = false) {
   const panel = $('focus');
   panel.hidden = !state.panels.focus;
   const scroll = keepScroll ? panel.scrollTop : 0;
+  const active = document.activeElement;
+  const keep = active && active.id === 'tell' && panel.contains(active)
+    ? { id: active.dataset.id, value: active.value, start: active.selectionStart, end: active.selectionEnd }
+    : null;
   if (state.archiveOpen) {
     panel.innerHTML = `<div class="fhd"><span class="lbl">03 / АРХИВ</span><span class="hint">${state.archived.length}</span></div><h3>Архив доски</h3><p>Сделанные задачи, убранные с доски. Верни любую — она появится планетой.</p><div class="f-actions"><button class="tool" data-act="archive-close" type="button">${gl('close')}Закрыть архив</button></div><div class="arc-list">${state.archived.length ? state.archived.map((t) => `<div class="arc-row"><span class="k">${esc(t.tag)}</span><div><div class="t">${esc(t.title)}</div><div class="m">${esc(t.msg || t.board_label)}</div></div><button class="btn" data-act="restore" data-id="${t.id}" type="button">Вернуть</button></div>`).join('') : '<div class="arc-empty">Архив пуст.</div>'}</div>`;
     panel.scrollTop = scroll;
@@ -485,8 +493,8 @@ function renderFocus(keepScroll = false) {
   const next = d?.failure?.next || d?.review?.next || '';
   const planText = d?.plan?.text || '';
   const deps = state.links.filter((l) => l.to === t.id);
-  const depBlock = `<div class="h">Связи · эта начнётся после</div>${deps.length ? deps.map((l) => `<div class="row"><span class="hint">${esc(l.kind === 'far' ? l.from : tagOf(l.from))}</span><button class="btn icon" data-act="after-remove" data-id="${t.id}" data-from="${esc(l.from)}" title="Снять связь" aria-label="Снять связь" type="button">${gl('close')}</button></div>`).join('') : '<div class="hint">Ни от кого не зависит. Потяни линию от этой планеты к другой (Shift или режим «Связь»), чтобы сказать «начнётся после».</div>'}`;
-  const linkCard = state.linkSel ? `<div class="req s-ready"><div class="rh">${gl('link')}Связь</div><p class="full">${esc(state.linkSel.kind === 'far' ? state.linkSel.from : tagOf(state.linkSel.from))} → ${esc(tagOf(state.linkSel.to))}: «${esc(tagOf(state.linkSel.to))} начнётся после»</p><div class="row"><button class="btn" data-act="link-focus" data-id="${state.linkSel.to}" type="button">Открыть ${esc(tagOf(state.linkSel.to))}</button>${state.linkSel.kind !== 'far' ? `<button class="btn danger" data-act="after-remove" data-id="${esc(state.linkSel.to)}" data-from="${esc(state.linkSel.from)}" type="button">Снять</button>` : '<span class="hint">Это чужая машина: снять там.</span>'}</div></div>` : '';
+  const depBlock = `<div class="h">Связи · эта начнётся после</div>${deps.length ? deps.map((l) => `<div class="row"><span class="hint">${esc(linkLabel(l))}</span><button class="btn icon" data-act="after-remove" data-id="${t.id}" data-from="${esc(l.from)}" title="Снять связь" aria-label="Снять связь" type="button">${gl('close')}</button></div>`).join('') : '<div class="hint">Ни от кого не зависит. Потяни линию от этой планеты к другой (Shift или режим «Связь»), чтобы сказать «начнётся после».</div>'}`;
+  const linkCard = state.linkSel ? `<div class="req s-ready"><div class="rh">${gl('link')}Связь</div><p class="full">${esc(tagOf(state.linkSel.to))} начнётся после ${esc(linkLabel(state.linkSel))}</p><div class="row"><button class="btn" data-act="link-focus" data-id="${state.linkSel.to}" type="button">Открыть ${esc(tagOf(state.linkSel.to))}</button>${remoteLink(state.linkSel) ? '<span class="hint">Это чужая машина: снять там.</span>' : `<button class="btn danger" data-act="after-remove" data-id="${esc(state.linkSel.to)}" data-from="${esc(state.linkSel.from)}" type="button">Снять</button>`}</div></div>` : '';
   panel.innerHTML = `<div class="fhd"><span class="lbl">03 / ФОКУС · ${esc(t.tag)}</span>${badge(t.s)}<span class="agent">${esc(t.agent)}</span><button class="btn icon" data-act="focus-close" title="Свернуть (F)" aria-label="Свернуть фокус" type="button">${gl('close')}</button></div>
     <h3>${esc(t.title)}</h3>
     <p>${keysHTML(t.line || t.board_label)}</p>
@@ -504,6 +512,14 @@ function renderFocus(keepScroll = false) {
     ${d ? '' : '<div class="hint">Загружаю детали задачи…</div>'}
     ${d?.report ? `<div class="row"><button class="btn" data-act="report" data-url="${esc(String(d.report.url || d.report))}" type="button">${gl('ext')}Отчёт</button></div>` : ''}`;
   panel.scrollTop = scroll;
+  if (keep) {
+    const el = $('tell');
+    if (el && el.dataset.id === keep.id) {
+      if (el.value !== keep.value) { el.value = keep.value; state.tellDraft[keep.id] = keep.value; }
+      el.focus({ preventScroll: true });
+      try { el.setSelectionRange(keep.start, keep.end); } catch { /* not a text field */ }
+    }
+  }
 }
 
 function badge(s) { return `<span class="badge">${gl(s, s === 'working' ? 'spin' : '')}${ST[s].label}</span>`; }
@@ -619,6 +635,9 @@ function renderTodo() {
   if (!dock || !list) return;
   dock.hidden = !state.panels.todo;
   $('todo-count').textContent = String(state.todo.length);
+  world.showTodo(state.panels.todo);
+  // A refresh must not replace the open editor: it lives inside this list.
+  if (state.todoEditing) return;
   list.innerHTML = state.todo.length
     ? state.todo.map((it) => `<div class="todo-item" draggable="true" data-todo="${esc(it.id)}"><span class="grip" aria-hidden="true">⋮⋮</span><span class="txt" data-todo-text="${esc(it.id)}" title="Двойной щелчок — изменить">${esc(it.text)}</span><button class="del" data-act="todo-del" data-todo-id="${esc(it.id)}" title="Убрать" aria-label="Убрать дело" type="button">×</button></div>`).join('')
     : '<div class="none">Пусто. Запиши, что ещё не стало задачей.</div>';
@@ -741,9 +760,13 @@ async function act(cmd, id, data = {}) {
   }
   if (cmd === 'answer') { if (t) { select(t.id, true); } setTimeout(() => { const i = $('tell'); if (i) i.focus(); }, 30); return; }
   if (cmd === 'pick') { if (!t) return; try { await sendAction('pick', { id: t.id, letter: data.letter }); state.answered.add(t.id); toast(`${t.tag}: выбрана попытка ${data.letter}`); renderQueue(); } catch (e) {} return; }
-  if (cmd === 'screen') { fetchScreen(data.target); return; }
+  if (cmd === 'screen') { fetchScreen(data.target, data.role); return; }
   if (cmd === 'keys') {
-    try { await sendAction('keys', { target: data.target, keys: [data.keys] }); setTimeout(() => fetchScreen(data.target), 500); toast(`Клавиша ${data.keys} отправлена`); } catch (e) {}
+    try {
+      await sendAction('keys', { target: data.target, keys: [data.keys], role: data.role });
+      setTimeout(() => fetchScreen(data.target, data.role), 500);
+      toast(`Клавиша ${data.keys} отправлена`);
+    } catch (e) {}
     return;
   }
   if (cmd === 'perm-allow' || cmd === 'perm-deny') {
@@ -759,9 +782,13 @@ async function act(cmd, id, data = {}) {
   if (cmd === 'after-remove') {
     const waiting = id;
     const from = data.from;
-    const all = state.links.filter((l) => l.to === waiting).map((l) => l.from);
-    const refs = all.filter((x) => x !== from);
-    await saveAfter(waiting, refs, all);
+    await linkOp(async () => {
+      await refreshNow();
+      const all = state.links.filter((l) => l.to === waiting).map((l) => l.from);
+      const refs = all.filter((x) => x !== from);
+      await saveAfter(waiting, refs, all);
+      await refreshNow();
+    });
     state.linkSel = null;
     return;
   }
@@ -839,6 +866,22 @@ async function act(cmd, id, data = {}) {
   } catch (e) {}
 }
 
+let linkQueue = Promise.resolve();
+function linkOp(fn) {
+  const p = linkQueue.then(fn, fn);
+  linkQueue = p.catch(() => {});
+  return p;
+}
+
+/** A link edit must see the board as it is now, not a 4-second-old snapshot. */
+async function refreshNow() {
+  for (let i = 0; i < 50; i++) {
+    if (state.refreshing) { await new Promise((r) => setTimeout(r, 80)); continue; }
+    await refresh();
+    if (!state.refreshing) return;
+  }
+}
+
 async function saveAfter(id, refs, undoRefs) {
   const t = task(id);
   try {
@@ -846,11 +889,12 @@ async function saveAfter(id, refs, undoRefs) {
     refreshSoon();
     const prev = (undoRefs || []).filter((x) => !state.links.some((l) => l.to === id && l.from === x));
     void prev;
-    toast(`${t ? t.tag : id}: ${refs.length ? 'начнётся после ' + refs.map(tagOf).join(', ') : 'больше никого не ждёт'}`, {
+    toast(`${t ? t.tag : id}: ${refs.length ? 'начнётся после ' + refs.map((r) => task(r)?.tag || r).join(', ') : 'больше никого не ждёт'}`, {
       action: undoRefs ? 'undo-after' : null,
       data: { id, refs: undoRefs || [] },
       label: 'Отменить',
       icon: 'link',
+      timeout: 12000,
     });
     return true;
   } catch (e) {
@@ -860,12 +904,16 @@ async function saveAfter(id, refs, undoRefs) {
 }
 
 async function connectTasks(from, to) {
-  const a = task(from);
-  if (!a) { toast('Связь не нарисована: задачи нет на доске', { icon: 'failed' }); return; }
-  const bName = task(to)?.tag || to;
-  const current = state.links.filter((l) => l.to === from).map((l) => l.from);
-  if (current.includes(to)) { toast(`${a.tag} уже ждёт ${bName}`); return; }
-  await saveAfter(from, [...current, to], current);
+  return linkOp(async () => {
+    await refreshNow();
+    const a = task(from);
+    if (!a) { toast('Связь не нарисована: задачи нет на доске', { icon: 'failed' }); return; }
+    const bName = task(to)?.tag || to;
+    const current = state.links.filter((l) => l.to === from).map((l) => l.from);
+    if (current.includes(to)) { toast(`${a.tag} уже ждёт ${bName}`); return; }
+    await saveAfter(from, [...current, to], current);
+    await refreshNow();
+  });
 }
 
 function setLinkMode(v) {
@@ -969,6 +1017,7 @@ function setupTodo() {
     if (!span) return;
     const item = state.todo.find((x) => x.id === span.dataset.todoText);
     if (!item) return;
+    state.todoEditing = item.id;
     const input = document.createElement('input');
     input.className = 'edit';
     input.value = item.text;
@@ -979,6 +1028,7 @@ function setupTodo() {
     const finish = async (save) => {
       if (done) return;
       done = true;
+      state.todoEditing = null;
       if (save) {
         const v = input.value.trim();
         if (v && v !== item.text) {
@@ -1016,14 +1066,14 @@ async function fetchDetails(id) {
   }
 }
 
-async function fetchScreen(target) {
+async function fetchScreen(target, role = '') {
   if (state.screenBusy[target]) return;
   state.screenBusy[target] = true;
   renderConsole();
   if (state.sel) renderFocus(true);
   try {
     const key = target === 'coordinator' ? 'coordinator' : target;
-    const r = await api('/api/coordinator/screen?target=' + encodeURIComponent(key === 'coordinator' ? 'coordinator' : key));
+    const r = await api('/api/coordinator/screen?target=' + encodeURIComponent(key) + (role ? '&role=' + encodeURIComponent(role) : ''));
     state.screen[target] = { at: Date.now(), ...r };
   } catch (e) {
     state.screen[target] = { error: e.message };
@@ -1204,6 +1254,7 @@ document.addEventListener('click', (e) => {
     if (b.dataset.todoId) extra.todoId = b.dataset.todoId;
     if (b.dataset.target) extra.target = b.dataset.target;
     if (b.dataset.keys) extra.keys = b.dataset.keys;
+    if (b.dataset.role) extra.role = b.dataset.role;
     if (b.dataset.from) extra.from = b.dataset.from;
     if (b.dataset.url) extra.url = b.dataset.url;
     if (b.dataset.act === 'notify') { act('notify'); return; }

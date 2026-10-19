@@ -101,8 +101,8 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
   let tempLine = null;
   let dirty = true;
   let raf = 0;
-  let pending = false;
   let rendering = false;
+  let lastFrameAt = 0;
   let lastFps = 0;
   let frames = 0;
   let fpsStart = 0;
@@ -681,7 +681,12 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     el.innerHTML = `<span class="in"><b class="k">${esc(p.tag)}</b><span class="ag">${esc(String(p.agent || '').split('/')[0])}</span><svg class="gl"><use href="#g-${p.s}"/></svg></span><span class="ttl">${esc(p.title)}</span><span class="line">${esc(firstSentence(p.line, 120))}</span>`;
     el.style.zIndex = String(600 + Math.round(p.size * 10));
     const lab = new CSS2DObject(el);
-    lab.position.set(0, p.size + 1.5, 0);
+    // A small deterministic lift separates labels of neighbouring orbits.
+    const lift = (hash(p.id) % 3) * 1.2;
+    entry.lift = lift;
+    lab.position.set(0, p.size + 1.2 + lift, 0);
+    // The label sits fully above its planet: it must not cover the status.
+    lab.center.set(0.5, 1.0);
     lab.renderOrder = 10;
     g.add(lab);
     entry.label = lab;
@@ -693,7 +698,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     const to = layout.positions.get(l.to);
     if (!to) return;
     const start = l.kind === 'far'
-      ? farPosition(l.from)
+      ? farPosition(l.from, l.label || l.from)
       : layout.positions.get(l.from);
     if (!start) return;
     const a = new THREE.Vector3(start.x, start.y, start.z);
@@ -739,7 +744,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     }
   }
 
-  function farPosition(ref) {
+  function farPosition(ref, label = ref) {
     if (farStars.has(ref)) return farStars.get(ref);
     const a = (hash(ref) % 360) / 360 * Math.PI * 2;
     const pos = { x: Math.cos(a) * 380, y: 0, z: Math.sin(a) * 380, u: null };
@@ -753,7 +758,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     groups.far.add(mesh);
     const el = document.createElement('div');
     el.className = 'lbl3d compact s-queued';
-    el.innerHTML = `<span class="in"><b class="k">${esc(ref)}</b><svg class="gl"><use href="#g-link"/></svg></span>`;
+    el.innerHTML = `<span class="in"><b class="k">${esc(label)}</b><svg class="gl"><use href="#g-link"/></svg></span>`;
     const lab = new CSS2DObject(el);
     lab.position.set(pos.x, 4, pos.z);
     groups.far.add(lab);
@@ -887,6 +892,16 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     if (!limitsGroup) return;
     if (!limits) { clearGroup(limitsGroup); return; }
     // Filled by PLN-5: RingGeometry sectors per agent, colour and fill from `limits`.
+  }
+
+  /** Where a planet is on screen (for checks and the app's own placement). */
+  function screenOf(id) {
+    if (!cam) return null;
+    const e = layout.positions.get(id);
+    if (!e) return null;
+    const pos = planetPosition(e, time, !world.simple);
+    const v = new THREE.Vector3(pos.x, pos.y, pos.z).project(cam.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
   }
 
   function setFilter(list) {
@@ -1112,21 +1127,13 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
   function requestRender() {
     if (!world.webgl) return;
     dirty = true;
-    if (hidden) {
-      // A hidden tab gets no frames, but labels must still exist in the DOM.
-      renderFrame(performance.now());
-      return;
-    }
-    if (!world.simple) {
-      if (!raf) startLoop();
-      return;
-    }
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame((now) => {
-      pending = false;
-      if (world.simple) renderFrame(now);
-    });
+    // The simple mode draws exactly one frame per change and never waits for
+    // rAF: a throttled or hidden tab must still get its labels.
+    if (world.simple) { renderFrame(performance.now()); return; }
+    if (hidden) { renderFrame(performance.now()); return; }
+    if (!raf) startLoop();
+    // A throttled tab (or a stalled rAF) still needs one frame per change.
+    if (performance.now() - lastFrameAt > 350) renderFrame(performance.now());
   }
 
   function renderFrame(now) {
@@ -1139,10 +1146,14 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
       cam.update(now);
       cam.setAspect(innerWidth, innerHeight);
     }
+    renderer.render(scene, cam.camera);
+    // One label pass puts every element into the DOM so LOD and the
+    // anti-overlap pass can measure it; the second applies the result.
+    labelRenderer.render(scene, cam.camera);
     updateLODs();
     updateChatScale();
-    renderer.render(scene, cam.camera);
     labelRenderer.render(scene, cam.camera);
+    lastFrameAt = performance.now();
     dirty = false;
     rendering = false;
   }
@@ -1155,6 +1166,14 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
       const pos = planetPosition(entry, t, moving);
       p.group.position.set(pos.x, pos.y, pos.z);
       p.pos = pos;
+      if (p.label) {
+        // Labels are callouts: outward along the orbit and above the planet,
+        // so they never sit on top of it or a neighbour.
+        const dx = pos.x - entry.u.center.x;
+        const dz = pos.z - entry.u.center.z;
+        const len = Math.hypot(dx, dz) || 1;
+        p.label.position.set((dx / len) * 6, p.size + 6.5 + (p.lift || 0), (dz / len) * 6);
+      }
     }
     for (const s of satellites) {
       const pp = s.planet.pos || { x: 0, y: 0, z: 0 };
@@ -1228,22 +1247,76 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     }
   }
 
+  let lodKey = '';
+  let lodAt = 0;
+  const LOD_ORDER = { waiting: 0, failed: 1, ready: 2, plan: 3, review: 4, working: 5, queued: 6, done: 7 };
+
+  function overlap(a, b, pad = 2) {
+    return Math.min(a.right, b.right) - Math.max(a.left, b.left) > pad
+      && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > pad;
+  }
+
   function updateLODs() {
     if (!cam) return;
+    const now = performance.now();
+    if (!world.simple && !document.hidden && now - lodAt < 120) return;
+    lodAt = now;
+    const pos = cam.camera.position;
+    const key = `${Math.round(pos.x / 20)},${Math.round(pos.y / 20)},${Math.round(pos.z / 20)},${data.selected || ''},${hovered || ''}`;
+    if (key !== lodKey) {
+      lodKey = key;
+      for (const p of planets) p.dotOverride = false;
+    }
     const cd = cam.camera.position;
     for (const p of planets) {
       if (!p.el) continue;
-      const pos = p.pos || { x: 0, y: 0, z: 0 };
-      const d = cd.distanceTo(new THREE.Vector3(pos.x, pos.y, pos.z));
-      const full = p.id === data.selected || p.id === hovered;
-      p.el.classList.toggle('dot', !full && d > 560);
-      p.el.classList.toggle('compact', !full && d > 250 && d <= 560);
+      const at = p.pos || { x: 0, y: 0, z: 0 };
+      const d = cd.distanceTo(new THREE.Vector3(at.x, at.y, at.z));
+      // Full text only for the one planet you are on (or picked); a universe
+      // view keeps keys and status icons, an overview keeps dots.
+      const full = p.id === data.selected || p.id === hovered || d < 120;
+      const dot = !full && (d > 520 || p.dotOverride);
+      p.el.classList.toggle('dot', !full && dot);
+      p.el.classList.toggle('compact', !full && !dot);
       if (full) { p.el.classList.remove('dot'); p.el.classList.remove('compact'); }
     }
+
+    // Compact chips may still collide on a tilted orbit; downgrade the one
+    // that matters less to its status icon until nothing overlaps.
+    let changed = false;
+    for (let pass = 0; pass < 3; pass++) {
+      const taken = [];
+      for (const p of planets) {
+        if (!p.el || !p.el.classList.contains('dot')) continue;
+        const r = p.el.getBoundingClientRect();
+        if (r.width > 0) taken.push(r);
+      }
+      const compact = planets
+        .filter((p) => p.el && p.el.classList.contains('compact'))
+        .sort((a, b) => (LOD_ORDER[a.s] ?? 9) - (LOD_ORDER[b.s] ?? 9));
+      let downgraded = false;
+      for (const p of compact) {
+        const r = p.el.getBoundingClientRect();
+        if (!r.width) continue;
+        if (taken.some((t) => overlap(r, t))) {
+          p.dotOverride = true;
+          p.el.classList.add('dot');
+          p.el.classList.remove('compact');
+          const d = p.el.getBoundingClientRect();
+          if (d.width) taken.push(d);
+          downgraded = true;
+          changed = true;
+        } else {
+          taken.push(r);
+        }
+      }
+      if (!downgraded) break;
+    }
+    if (changed) requestRender();
+
     const gd = cd.distanceTo(new THREE.Vector3(0, 0, 0));
     for (const el of labelsEl.querySelectorAll('.lbl3d.uni')) {
-      const d = gd;
-      el.classList.toggle('compact', d > 700);
+      el.classList.toggle('compact', gd > 700);
     }
   }
 
@@ -1292,6 +1365,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
       labels: labels.size,
       filter: data.filter,
       dim: [...labels.values()].filter((p) => p.el && p.el.classList.contains('dim')).length,
+      camera: cam ? { x: Math.round(cam.camera.position.x), y: Math.round(cam.camera.position.y), z: Math.round(cam.camera.position.z) } : null,
     };
   }
 
@@ -1303,7 +1377,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     get simple() { return world.simple; },
     setData, setPalette, setSimple, setFilter, select, flyTo, connect, linkModeOn, debug, setLimits,
     requestRender, detachChat, attachChat, detachTodo, attachTodo,
-    universeAt, setDropTarget, dropFlash, showTodo, get dropTarget() { return dropTarget; },
+    universeAt, setDropTarget, dropFlash, showTodo, screenOf, get dropTarget() { return dropTarget; },
     orbitBy: (dx, dy) => { if (cam) cam.orbitBy(dx, dy); },
     zoomBy: (factor) => { if (cam) cam.zoomBy(factor); },
     get selected() { return data.selected; },

@@ -14,18 +14,29 @@ export function firstSentence(text, max = 150) {
   return out.length > max ? out.slice(0, max - 1).trimEnd() + '…' : out;
 }
 
-/** Варианты ответа в словах Координатора: `1) …`, `2. …`, `a) …`, `— …` после вопроса. */
+/** Варианты ответа в словах Координатора: нумерованный/буквенный список ПОСЛЕ вопроса.
+   Обычные маркированные списки и объяснения — не варианты. */
 export function parseOptions(reply) {
-  const text = String(reply ?? '');
-  if (!text.includes('?')) return [];
+  const lines = String(reply ?? '').split('\n');
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) if (lines[i].includes('?')) at = i;
+  if (at < 0) return [];
   const out = [];
-  const re = /^\s*(?:(\d+)[).:]|([a-zA-Z])[).:]|[-—•*])\s+(.+?)\s*$/;
-  for (const line of text.split('\n')) {
+  const re = /^\s*(?:(\d+)[).:]|([a-zA-Z])[).:])\s+(.+?)\s*$/;
+  for (let i = at + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      if (out.length) break;
+      continue;
+    }
     const m = line.match(re);
-    if (!m) continue;
-    const label = m[1] ? `${m[1]})` : m[2] ? `${m[2].toUpperCase()})` : '•';
-    const value = m[3].trim();
-    if (value.length > 2 && value.length <= 300 && !out.some((o) => o.value === value)) {
+    if (!m) {
+      if (out.length) break;
+      continue;
+    }
+    const label = m[1] ? `${m[1]})` : `${m[2].toUpperCase()})`;
+    const value = m[3].replace(/\*\*/g, '').replace(/`/g, '').trim();
+    if (value.length > 1 && value.length <= 300 && !out.some((o) => o.value === value)) {
       out.push({ label, value });
     }
   }
