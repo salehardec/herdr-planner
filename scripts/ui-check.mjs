@@ -76,6 +76,19 @@ const lastCall = (file = 'commands.jsonl') => calls(file).at(-1);
 const stateApi = () => evalJs('fetch("/api/state").then(r => r.json())');
 const fly = async (target) => { await evalJs(`world.flyTo(${JSON.stringify(target)})`); await sleep(250); };
 const debug = () => evalJs('window.world ? world.debug() : null');
+const LAB_STATS = `(() => {
+  const els = [...document.querySelectorAll('.lbl3d[data-id^="alpha/"]')];
+  const rects = els.map((e) => ({ id: e.dataset.id, cls: e.className, r: e.getBoundingClientRect(), p: world.screenOf(e.dataset.id) }));
+  const chips = rects.filter((x) => x.cls.split(' ').includes('compact'));
+  let overlaps = 0; const over = [];
+  for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) {
+    const a = chips[i].r, b = chips[j].r;
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) { overlaps++; over.push([chips[i].id, chips[j].id]); }
+  }
+  const below = rects.filter((x) => x.p && x.r.bottom > x.p.y + 2).map((x) => x.id);
+  const full = rects.filter((x) => { const c = x.cls.split(' '); return !c.includes('compact') && !c.includes('dot'); }).length;
+  return { count: rects.length, overlaps, over, below, full, camera: world.debug().camera, view: world.debug().view };
+})()`;
 async function waitLog(pred, ms = 8000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (pred()) return true; await sleep(120); }
@@ -324,22 +337,24 @@ check('the world is back after the remote visit', await waitFor('window.world &&
 // Universe view: keys above planets, not full labels over them.
 await evalJs('world.flyTo("alpha"); world.select(null); true');
 await sleep(1500);
-const lab = await evalJs(`(() => {
-  const els = [...document.querySelectorAll('.lbl3d[data-id^="alpha/"]')];
-  const rects = els.map((e) => ({ id: e.dataset.id, cls: e.className, r: e.getBoundingClientRect(), p: world.screenOf(e.dataset.id) }));
-  let overlaps = 0; const over = [];
-  const chips = rects.filter((x) => { const c = x.cls.split(' '); return c.includes('compact'); });
-  for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) {
-    const a = chips[i].r, b = chips[j].r;
-    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) { overlaps++; over.push([chips[i].id, chips[j].id]); }
-  }
-  const below = rects.filter((x) => x.p && x.r.bottom > x.p.y + 2).map((x) => x.id);
-  const full = rects.filter((x) => { const c = x.cls.split(' '); return !c.includes('compact') && !c.includes('dot'); }).length;
-  return { count: rects.length, overlaps, over, below, full, camera: world.debug().camera, view: world.debug().view, first: rects.slice(0, 2).map((x) => x.cls) };
-})()`);
+const lab = await evalJs(LAB_STATS);
 check('a universe view shows compact planet labels', lab && lab.count > 5 && lab.full <= 1, JSON.stringify(lab));
 check('planet labels do not overlap each other', lab && lab.overlaps === 0, JSON.stringify(lab));
 check('planet labels sit above their planets', lab && lab.below.length === 0, JSON.stringify(lab));
+
+// Zooming in part-way must not turn every nearby planet into a full label.
+await evalJs('world.zoomBy(0.6); world.select(null); true');
+await sleep(1000);
+const zoomed = await evalJs(LAB_STATS);
+check('zooming into a universe keeps full labels to one', zoomed && zoomed.full <= 1, JSON.stringify(zoomed));
+check('zoomed labels do not overlap', zoomed && zoomed.overlaps === 0, JSON.stringify(zoomed));
+check('zoomed labels stay above their planets', zoomed && zoomed.below.length === 0, JSON.stringify(zoomed));
+await evalJs('world.orbitBy(1.1, 0.4); true');
+await sleep(1000);
+const low = await evalJs(LAB_STATS);
+check('a low-angle view keeps full labels to one', low && low.full <= 1, JSON.stringify(low));
+check('a low-angle view does not pile labels', low && low.overlaps === 0, JSON.stringify(low));
+check('a low-angle view leaves planets visible', low && low.below.length === 0, JSON.stringify(low));
 
 // Filters, archive and restore.
 check('a stage filter button exists', await click('[data-stage="review"]'));

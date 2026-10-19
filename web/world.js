@@ -681,10 +681,7 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     el.innerHTML = `<span class="in"><b class="k">${esc(p.tag)}</b><span class="ag">${esc(String(p.agent || '').split('/')[0])}</span><svg class="gl"><use href="#g-${p.s}"/></svg></span><span class="ttl">${esc(p.title)}</span><span class="line">${esc(firstSentence(p.line, 120))}</span>`;
     el.style.zIndex = String(600 + Math.round(p.size * 10));
     const lab = new CSS2DObject(el);
-    // A small deterministic lift separates labels of neighbouring orbits.
-    const lift = (hash(p.id) % 3) * 1.2;
-    entry.lift = lift;
-    lab.position.set(0, p.size + 1.2 + lift, 0);
+    lab.position.set(0, p.size + 1.2, 0);
     // The label sits fully above its planet: it must not cover the status.
     lab.center.set(0.5, 1.0);
     lab.renderOrder = 10;
@@ -1160,6 +1157,11 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
 
   function animate(now, t) {
     const moving = !world.simple;
+    // Labels are callouts in screen space: up is the camera's up, so they stay
+    // above their planet at every angle, and a small sideways stagger spreads
+    // neighbours. The anti-overlap pass then downgrades what still collides.
+    const camUp = cam ? new THREE.Vector3(0, 1, 0).applyQuaternion(cam.camera.quaternion).normalize() : new THREE.Vector3(0, 1, 0);
+    const camRight = cam ? new THREE.Vector3(1, 0, 0).applyQuaternion(cam.camera.quaternion).normalize() : new THREE.Vector3(1, 0, 0);
     for (const p of planets) {
       const entry = layout.positions.get(p.id);
       if (!entry) continue;
@@ -1167,12 +1169,12 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
       p.group.position.set(pos.x, pos.y, pos.z);
       p.pos = pos;
       if (p.label) {
-        // Labels are callouts: outward along the orbit and above the planet,
-        // so they never sit on top of it or a neighbour.
-        const dx = pos.x - entry.u.center.x;
-        const dz = pos.z - entry.u.center.z;
-        const len = Math.hypot(dx, dz) || 1;
-        p.label.position.set((dx / len) * 6, p.size + 6.5 + (p.lift || 0), (dz / len) * 6);
+        const side = ((hash(p.id) % 3) - 1) * 1.6;
+        p.label.position.set(
+          camUp.x * 5 + camRight.x * side,
+          camUp.y * 5 + camRight.y * side,
+          camUp.z * 5 + camRight.z * side,
+        );
       }
     }
     for (const s of satellites) {
@@ -1268,13 +1270,23 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
       for (const p of planets) p.dotOverride = false;
     }
     const cd = cam.camera.position;
+    // Exactly one label may be full: the hovered/picked planet, or the single
+    // nearest one when the camera is very close. A zoomed universe therefore
+    // never turns every nearby planet into a pile of full labels.
+    const pinned = hovered || data.selected;
+    let nearest = null;
+    let nearestD = Infinity;
     for (const p of planets) {
       if (!p.el) continue;
       const at = p.pos || { x: 0, y: 0, z: 0 };
       const d = cd.distanceTo(new THREE.Vector3(at.x, at.y, at.z));
-      // Full text only for the one planet you are on (or picked); a universe
-      // view keeps keys and status icons, an overview keeps dots.
-      const full = p.id === data.selected || p.id === hovered || d < 120;
+      p.dist = d;
+      if (d < nearestD) { nearestD = d; nearest = p; }
+    }
+    for (const p of planets) {
+      if (!p.el) continue;
+      const d = p.dist ?? 0;
+      const full = p.id === pinned || (!pinned && p === nearest && nearestD < 80);
       const dot = !full && (d > 520 || p.dotOverride);
       p.el.classList.toggle('dot', !full && dot);
       p.el.classList.toggle('compact', !full && !dot);
@@ -1287,7 +1299,10 @@ export function createWorld({ canvas, labelsEl, simple = false, reduced = false 
     for (let pass = 0; pass < 3; pass++) {
       const taken = [];
       for (const p of planets) {
-        if (!p.el || !p.el.classList.contains('dot')) continue;
+        if (!p.el) continue;
+        const dot = p.el.classList.contains('dot');
+        const full = !dot && !p.el.classList.contains('compact');
+        if (!dot && !full) continue;
         const r = p.el.getBoundingClientRect();
         if (r.width > 0) taken.push(r);
       }
