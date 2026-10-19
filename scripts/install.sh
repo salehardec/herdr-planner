@@ -107,6 +107,23 @@ listen_addr() {
   printf '%s' "${l:-127.0.0.1}"
 }
 
+# A URL this machine can use to reach the service, whatever it binds to:
+# 0.0.0.0/:: become loopback, a specific interface stays itself, and TLS is
+# used when the config names a certificate.
+probe_url() {
+  l=$(listen_addr)
+  case "$l" in
+    "" | 127.* | localhost | 0.0.0.0) h=127.0.0.1 ;;
+    :: | ::1 | "[::1]" | "[::]") h="[::1]" ;;
+    \[*) h="$l" ;;
+    *:*) h="[$l]" ;;
+    *) h="$l" ;;
+  esac
+  s=http
+  if [ -r "$cfg" ] && grep -q '^[[:space:]]*tls_cert[[:space:]]*=' "$cfg"; then s=https; fi
+  printf '%s://%s:%s' "$s" "$h" "$(port)"
+}
+
 build_bin() {
   [ "$build" -eq 1 ] || return 0
   cargo_cmd="cargo"
@@ -151,12 +168,13 @@ install_service() {
   fi
   systemctl --user restart "$unit"
   i=0
-  while [ "$i" -lt 80 ] && ! curl -fs --max-time 2 "http://127.0.0.1:$(port)/login" >/dev/null 2>&1; do
+  url=$(probe_url)
+  while [ "$i" -lt 80 ] && ! curl -kfs --max-time 2 "$url/login" >/dev/null 2>&1; do
     sleep 0.25
     i=$((i + 1))
   done
   if [ "$i" -lt 80 ]; then
-    say "Service: $unit on http://$(listen_addr):$(port) (journalctl --user -u herdr-planner)"
+    say "Service: $unit on $url (journalctl --user -u herdr-planner)"
   else
     say "Service: $unit did not answer on port $(port): systemctl --user status herdr-planner"
     exit 1
@@ -384,12 +402,11 @@ do_status() {
       say "bar      $plugin_id is not in the bar layout"
     fi
   fi
-  scheme=http; insecure=
-  if [ -f "$cfg" ] && grep -q '^[[:space:]]*tls_cert[[:space:]]*=' "$cfg"; then scheme=https; insecure=-k; fi
-  if curl -fs $insecure --max-time 2 "$scheme://$(listen_addr):$(port)/login" >/dev/null 2>&1; then
-    say "http     answers on $scheme://$(listen_addr):$(port)"
+  url=$(probe_url)
+  if curl -kfs --max-time 2 "$url/login" >/dev/null 2>&1; then
+    say "http     answers on $url"
   else
-    say "http     no answer on $scheme://$(listen_addr):$(port)"
+    say "http     no answer on $url"
   fi
 }
 

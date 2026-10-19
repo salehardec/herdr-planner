@@ -10,7 +10,7 @@ T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT INT TERM
 mkdir -p "$T/cfg/hypr" "$T/cfg/omarchy" "$T/fakebin"
 printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\n' "$T" >"$T/fakebin/systemctl"
-printf '#!/bin/sh\nexit 0\n' >"$T/fakebin/curl"
+printf '#!/bin/sh\necho "$*" >>"%s/curl.log"\nexit 0\n' "$T" >"$T/fakebin/curl"
 printf '#!/bin/sh\nexit 0\n' >"$T/fakebin/sleep"
 printf '#!/bin/sh\nexit 1\n' >"$T/fakebin/pgrep"
 chmod +x "$T/fakebin/"*
@@ -81,6 +81,14 @@ inst tls --no-build --cert "$T/cert.pem" --key "$T/key.pem" >/dev/null
 grep -q "^tls_cert = \"$T/cert.pem\"" "$T/cfg/herdr-planner/config.toml" || fail "tls_cert missing"
 grep -q "^tls_key = \"$T/key.pem\"" "$T/cfg/herdr-planner/config.toml" || fail "tls_key missing"
 grep -q '^user = "me"' "$T/cfg/herdr-planner/config.toml" || fail "tls edit lost the user"
+# The service health probe follows TLS and a named listen address.
+: >"$T/curl.log"
+inst install --no-build --no-hypr >/dev/null
+grep -q 'https://127.0.0.1:7117/login' "$T/curl.log" || fail "TLS probe must use https on loopback for 0.0.0.0: $(cat "$T/curl.log")"
+printf 'correct horse\ncorrect horse\n' | inst password --no-build --user me --listen 192.168.1.5 >/dev/null
+: >"$T/curl.log"
+inst install --no-build --no-hypr >/dev/null
+grep -q 'https://192.168.1.5:7117/login' "$T/curl.log" || fail "a named interface must be probed as is: $(cat "$T/curl.log")"
 # The TLS `--key` and the Hyprland `--key` share a name only when the action differs.
 rm -f "$T/cfg/herdr-planner/config.toml"
 : >"$T/systemctl.log"

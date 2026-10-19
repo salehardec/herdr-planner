@@ -5,6 +5,7 @@
 #   herdr-planner-open [--window | --browser]
 #   HERDR_PLANNER_OPEN=window|browser
 #   HERDR_PLANNER_PORT / port in ~/.config/herdr-planner/config.toml (7117 default)
+#   listen in the config: 127.0.0.1/0.0.0.0 use loopback, a named interface is used as is
 #
 # The window is a Chromium app window (Omarchy's web-app launcher), 1280×940,
 # focused if it is already open. `--browser` is for debugging only.
@@ -16,9 +17,20 @@ if [ -z "$port" ] && [ -r "$cfg" ]; then
   port=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$cfg" | head -n 1)
 fi
 port="${port:-7117}"
+listen=
+if [ -r "$cfg" ]; then
+  listen=$(sed -n 's/^[[:space:]]*listen[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | head -n 1)
+fi
+case "$listen" in
+  "" | 127.* | localhost | 0.0.0.0) host=127.0.0.1 ;;
+  :: | ::1 | "[::1]" | "[::]") host="[::1]" ;;
+  \[*) host="$listen" ;;
+  *:*) host="[$listen]" ;;
+  *) host="$listen" ;;
+esac
 scheme=http
 if [ -r "$cfg" ] && grep -q '^[[:space:]]*tls_cert[[:space:]]*=' "$cfg"; then scheme=https; fi
-url="$scheme://127.0.0.1:$port"
+url="$scheme://$host:$port"
 
 mode="${HERDR_PLANNER_OPEN:-window}"
 case "${1:-}" in

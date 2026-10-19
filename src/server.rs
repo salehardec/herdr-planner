@@ -12,7 +12,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 const INDEX: &str = include_str!("../web/index.html");
@@ -141,6 +141,39 @@ fn theme_css(theme: &crate::theme::Theme) -> String {
     s
 }
 
+/// The address a proxy just added to `X-Forwarded-For` (the last entry). It
+/// is trusted only when the connection itself comes from loopback, so a
+/// directly exposed service cannot be fooled by a client-supplied header.
+fn forwarded_ip(headers: &HeaderMap) -> Option<IpAddr> {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .and_then(|v| v.trim().parse().ok())
+}
+
+fn client_ip(addr: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    let peer = peer_ip(addr);
+    if peer.is_loopback() {
+        forwarded_ip(headers).unwrap_or(peer)
+    } else {
+        peer
+    }
+}
+
+/// A file action may open a terminal only for someone sitting at this machine.
+/// Behind a same-host TLS proxy the peer is loopback for everyone, so the
+/// forwarded address decides instead.
+fn client_is_local(addr: SocketAddr, headers: &HeaderMap) -> bool {
+    let peer = peer_ip(addr);
+    if !peer.is_loopback() {
+        return false;
+    }
+    forwarded_ip(headers)
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(true)
+}
+
 #[derive(Deserialize)]
 struct LoginBody {
     user: String,
@@ -150,6 +183,7 @@ struct LoginBody {
 async fn api_login(
     State(app): State<Shared>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(body): Json<LoginBody>,
 ) -> Response {
     if !app.auth.required {
@@ -162,7 +196,10 @@ async fn api_login(
         )
             .into_response();
     }
-    match app.auth.login(peer_ip(addr), &body.user, &body.password) {
+    match app
+        .auth
+        .login(client_ip(addr, &headers), &body.user, &body.password)
+    {
         Ok(token) => {
             let mut res = Json(json!({"ok": true})).into_response();
             auth::set_cookie(res.headers_mut(), app.auth.cookie(&token));
@@ -315,7 +352,7 @@ async fn api_action(
     if !same_origin(&headers) {
         return error(StatusCode::FORBIDDEN, "cross-origin request refused");
     }
-    let local = peer_ip(addr).is_loopback();
+    let local = client_is_local(addr, &headers);
     let _guard = app.action_lock.lock().await;
     let result = match body.action.as_str() {
         "approve" | "anyway" => {
@@ -490,4 +527,47 @@ fn clip(s: String) -> String {
     let mut out: String = s.chars().take(MAX).collect();
     out.push('…');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    fn forwarded(value: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", HeaderValue::from_str(value).unwrap());
+        h
+    }
+
+    #[test]
+    fn a_direct_client_ignores_forwarded_headers() {
+        let addr = SocketAddr::from(([10, 0, 0, 7], 9000));
+        let h = forwarded("127.0.0.1");
+        assert_eq!(client_ip(addr, &h), IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)));
+        assert!(!client_is_local(addr, &h));
+    }
+
+    #[test]
+    fn a_same_host_proxy_uses_the_last_forwarded_address() {
+        let proxy = SocketAddr::from(([127, 0, 0, 1], 9000));
+        let h = forwarded("198.51.100.9, 203.0.113.5");
+        assert_eq!(
+            client_ip(proxy, &h),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5))
+        );
+        assert!(!client_is_local(proxy, &h));
+        let local = forwarded("127.0.0.1");
+        assert!(client_is_local(proxy, &local));
+    }
+
+    #[test]
+    fn loopback_without_a_proxy_is_local() {
+        let proxy = SocketAddr::from((Ipv6Addr::LOCALHOST, 9000));
+        assert!(client_is_local(proxy, &HeaderMap::new()));
+        assert_eq!(
+            client_ip(proxy, &HeaderMap::new()),
+            IpAddr::V6(Ipv6Addr::LOCALHOST)
+        );
+    }
 }

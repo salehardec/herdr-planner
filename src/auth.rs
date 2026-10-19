@@ -60,7 +60,11 @@ impl Auth {
     pub fn login(&self, peer: IpAddr, user: &str, password: &str) -> Result<String, LoginError> {
         let now = now_ms();
         {
-            let attempts = self.attempts.lock().unwrap();
+            let mut attempts = self.attempts.lock().unwrap();
+            // Internet-facing: keep only addresses with a live block or a
+            // failure inside the window, so scans cannot grow the map forever.
+            attempts
+                .retain(|_, a| a.blocked_until > now || now.saturating_sub(a.first) <= WINDOW_MS);
             if let Some(a) = attempts.get(&peer) {
                 if a.blocked_until > now {
                     return Err(LoginError::TooMany(

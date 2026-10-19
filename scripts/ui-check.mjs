@@ -18,7 +18,8 @@ const port = 9333 + Math.floor(Math.random() * 400);
 const profile = mkdtempSync(join(tmpdir(), 'herdr-planner-ui-'));
 const chrome = spawn(process.env.CHROMIUM || 'chromium', [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${profile}`,
-  `--remote-debugging-port=${port}`, '--window-size=1400,1000', 'about:blank',
+  `--remote-debugging-port=${port}`, '--window-size=1400,1000',
+  '--host-resolver-rules=MAP remote.test 127.0.0.1', 'about:blank',
 ], { stdio: 'ignore' });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -127,6 +128,21 @@ await click('#laneF [data-act="files"]');
 for (let i = 0; i < 25 && !calls('terminal.jsonl').some((c) => c.argv[0] === 'yazi' && c.argv[1].includes('worktrees')); i++) await sleep(150);
 check('the folder button opens yazi in the worktree', calls('terminal.jsonl').some((c) => c.argv[0] === 'yazi' && c.argv[1].includes('worktrees')), JSON.stringify(lastCall('terminal.jsonl')));
 
+// A non-loopback host is a remote client: file actions show the path instead
+// of starting a terminal on the machine with the board.
+const remoteURL = `${new URL(base).protocol}//remote.test:${new URL(base).port}/`;
+const terminalsBefore = calls('terminal.jsonl').length;
+await send('Page.navigate', { url: remoteURL });
+await sleep(1600);
+check('a non-loopback page is a remote client', await evalJs('state.local') === false);
+await click('.card[data-id="alpha/6"]');
+check('a remote page still loads task details', await waitFor('document.querySelector("#laneF").innerText.includes("worktrees")', 5000));
+await click('#laneF [data-act="files"]');
+check('a remote file button shows the path', await waitFor('document.querySelector(".toast")?.innerText.includes("worktrees")', 5000), await text('.toast'));
+check('a remote file button does not start yazi', calls('terminal.jsonl').length === terminalsBefore);
+await send('Page.navigate', { url: base + '/' });
+await sleep(1600);
+
 // Filters.
 await click('[data-filter="failed"]');
 check('a status chip dims the rest', await evalJs('document.querySelectorAll(".card.dim").length > 0'));
@@ -140,7 +156,12 @@ await evalJs('document.querySelector("#ask-in").value = "проверка чат
 check('the chat sends coordinator tell', await waitFor(`fetch('/api/state').then(r => r.json()).then(s => s.coordinator.last_sent === 'проверка чата')`, 8000));
 check('the Coordinator answer is shown in the console', await waitFor('document.querySelector("#clog").innerText.includes("Принял")', 10000));
 
-// Archive: all done, then view and restore.
+// Archive: one project's done tasks, then every done task, view and restore.
+const beforeProject = await stateApi();
+const projectDone = beforeProject.tasks.filter((t) => t.repo === 'alpha' && t.status === 'done').map((t) => t.id);
+await click('.group[data-repo="alpha"] [data-archive-repo]');
+check('a project archives only its own done tasks', projectDone.length > 0 && await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => ${JSON.stringify(projectDone)}.every(id => s.archived.some(t => t.id === id)))`, 12000), JSON.stringify(projectDone));
+check('other projects keep their done tasks', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.tasks.some(t => t.repo !== 'alpha' && t.status === 'done'))`));
 const before = await stateApi();
 await click('[data-act="archive-done-all"]');
 check('"убрать сделанные" archives every done task', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.archived.filter(t => t.archived).length === ${before.archived.length + before.summary.done})`, 12000));
