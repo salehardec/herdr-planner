@@ -54,6 +54,7 @@ const state = {
   summary: {},
   log: [],
   coordinator: {},
+  usage: { agents: [], stale_after_secs: 1800 },
   theme: null,
   board: { ok: true, error: '', stale_at: 0 },
   auth: { required: false, user: '' },
@@ -99,6 +100,22 @@ const timeOf = (ms) => {
   const d = new Date(ms);
   return pad(d.getHours()) + ':' + pad(d.getMinutes());
 };
+const dayTimeOf = (ms) => {
+  if (!ms) return '';
+  const d = new Date(ms), n = new Date();
+  const time = timeOf(ms);
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()
+    ? time
+    : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}, ${time}`;
+};
+const untilText = (ms) => {
+  const left = Number(ms) - Date.now();
+  if (left <= 0) return 'сброс прошёл';
+  if (left < 3600000) return 'через ' + Math.max(1, Math.round(left / 60000)) + ' мин';
+  if (left < 86400000) return 'через ' + Math.round(left / 3600000) + ' ч';
+  return 'через ' + Math.round(left / 86400000) + ' д';
+};
+const money = (n) => Number(n || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const keysHTML = (text) => esc(text).replace(/\b([A-Z][A-Z0-9]{1,6}-\d+)\b/g, (m) => `<button class="k" data-tag="${m}" type="button">${m}</button>`);
 
 /* ───────── API ───────── */
@@ -180,6 +197,7 @@ function applyState(s) {
   state.server = s.server || state.server;
   state.herdr = s.herdr || state.herdr;
   state.coordinator = s.coordinator || {};
+  state.usage = s.usage || state.usage;
   state.motion = s.motion || state.motion;
 
   for (const t of state.tasks) {
@@ -507,6 +525,60 @@ function plural(n, one, few, many) {
   if (m10 === 1 && m100 !== 11) return one;
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
   return many;
+}
+
+/* ───────── render: subscription limits ───────── */
+
+function usageAgentHTML(a) {
+  const limits = Array.isArray(a.limits) ? a.limits : [];
+  const level = limits.reduce((lv, w) => (w.severity === 'crit' || lv === 'crit' ? 'crit' : w.severity === 'warn' || lv === 'warn' ? 'warn' : 'ok'), 'ok');
+  const stale = a.stale === true;
+  const staleMin = Math.max(1, Math.round((Number(state.usage.stale_after_secs) || 1800) / 60));
+  const badge = stale ? `<span class="u-stale" title="Данные старше ${staleMin} мин">устарело</span>` : '';
+  const tier = a.tier ? `<span class="u-tier">${esc(a.tier)}</span>` : '';
+  const status = a.status && (limits.length || a.balance) ? `<div class="u-status">${esc(a.status)}</div>` : '';
+  const windows = limits.map(limitHTML).join('');
+  const balance = a.balance ? balanceHTML(a.balance) : '';
+  const none = !limits.length && !a.balance ? `<div class="u-none">${esc(a.note || 'нет данных')}</div>` : '';
+  const updated = a.updated_at_ms
+    ? `обновлено ${dayTimeOf(a.updated_at_ms)}`
+    : 'время обновления неизвестно';
+  return `<article class="u-agent ${level}${stale ? ' stale' : ''}" aria-label="${esc(a.name)}: лимиты подписки">
+    <div class="u-head"><span class="u-name">${esc(a.name)}</span>${tier}<span class="sp"></span>${badge}</div>
+    ${status}
+    ${windows}
+    ${balance}
+    ${none}
+    <div class="u-foot">${esc(updated)}</div>
+  </article>`;
+}
+
+function limitHTML(w) {
+  const used = Math.max(0, Math.min(100, Math.round(Number(w.percent || 0) * 100)));
+  const remaining = 100 - used;
+  const severity = w.severity === 'crit' ? 'crit' : w.severity === 'warn' ? 'warn' : 'ok';
+  const reset = w.resets_at_ms
+    ? `сброс ${dayTimeOf(w.resets_at_ms)} · ${untilText(w.resets_at_ms)}`
+    : 'время сброса не сообщено';
+  return `<div class="u-win ${severity}">
+    <div class="u-t"><span class="u-label">${esc(w.label)}</span><b>осталось ${remaining} %</b></div>
+    <div class="u-bar" role="progressbar" aria-label="${esc(w.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}" title="использовано ${used} %"><i style="--w:${used}%"></i></div>
+    <div class="u-meta"><span>${esc(reset)}</span></div>
+  </div>`;
+}
+
+function balanceHTML(b) {
+  const currency = esc(b.currency || 'USD');
+  const estimated = b.estimated ? '<span class="est">оценка</span>' : '';
+  const funded = Number(b.funded) > 0 ? `<span>из ${money(b.funded)} ${currency}</span>` : '';
+  return `<div class="u-bal"><span>остаток</span><b>${money(b.remaining)} ${currency}</b>${estimated}${funded}</div>`;
+}
+
+function renderUsage() {
+  const usage = state.usage || {};
+  const agents = Array.isArray(usage.agents) ? usage.agents : [];
+  $('usage').innerHTML = `<div class="u-lab lbl">${gl('limit')}Лимиты · остаток по подпискам</div>
+    <div class="u-agents">${agents.length ? agents.map(usageAgentHTML).join('') : '<div class="none">Данные Omarchy ещё не прочитаны.</div>'}</div>`;
 }
 
 /* ───────── render: chips, log, queue, focus ───────── */
@@ -1049,6 +1121,7 @@ async function refresh() {
 
 function renderAll() {
   renderTop();
+  renderUsage();
   renderCols();
   renderChips();
   renderConsole();

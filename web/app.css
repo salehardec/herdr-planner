@@ -126,6 +126,44 @@ button{cursor:pointer}
 .banner{display:flex;align-items:center;gap:8px;margin:8px 14px 0;padding:7px 9px;border-radius:var(--pl-r);border:1px solid color-mix(in srgb,var(--c-red) 40%,var(--pl-bg));background:color-mix(in srgb,var(--c-red) 10%,var(--pl-bg));color:var(--pl-text);flex:none}
 .banner .gl{color:var(--c-red)}.banner .sp{flex:1}
 
+/* ── лимиты подписок агентов ── */
+.usage{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:start;padding:8px 14px;border-bottom:1px solid var(--pl-line);background:color-mix(in srgb,var(--c-fg) 2%,var(--pl-bg))}
+.usage>.u-lab{display:flex;align-items:center;gap:6px;padding-top:3px;white-space:nowrap}
+.usage>.u-lab .gl{width:12px;height:12px;color:var(--pl-accent)}
+.u-agents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
+.u-agent{display:grid;gap:4px;border:1px solid var(--pl-line);border-radius:var(--pl-r);background:var(--pl-tile);padding:6px 8px 5px;min-width:0;transition:border-color var(--m-med),background var(--m-med)}
+.u-agent.warn{border-color:color-mix(in srgb,var(--c-yellow) 50%,var(--pl-line));background:color-mix(in srgb,var(--c-yellow) 6%,var(--pl-tile))}
+.u-agent.crit{border-color:color-mix(in srgb,var(--c-red) 55%,var(--pl-line));background:color-mix(in srgb,var(--c-red) 7%,var(--pl-tile))}
+.u-agent.stale{opacity:.68;border-style:dashed}
+.u-head{display:flex;align-items:baseline;gap:6px;min-width:0}
+.u-name{font-weight:700;color:var(--pl-title);font-size:12px;white-space:nowrap}
+.u-tier{color:var(--pl-faint);font-size:10.5px;border:1px solid var(--pl-line);border-radius:8px;padding:0 5px;white-space:nowrap}
+.u-head .sp{flex:1}
+.u-stale{color:color-mix(in srgb,var(--c-yellow) 70%,var(--c-fg));font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.u-status{color:var(--pl-faint);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-win{display:grid;gap:2px;padding-top:2px}
+.u-win+.u-win{border-top:1px solid var(--pl-line);margin-top:2px;padding-top:4px}
+.u-t{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:11px;color:var(--pl-dim);min-width:0}
+.u-t .u-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-t b{font-weight:700;color:var(--pl-title);white-space:nowrap}
+.u-win.warn .u-t b{color:color-mix(in srgb,var(--c-yellow) 70%,var(--c-fg))}
+.u-win.crit .u-t b{color:var(--pl-danger)}
+.u-bar{height:4px;border-radius:2px;background:var(--pl-line);overflow:hidden}
+.u-bar i{display:block;height:100%;width:var(--w,0);background:var(--pl-accent);border-radius:inherit;transition:width var(--m-slow) var(--m-ease)}
+.u-win.warn .u-bar i{background:color-mix(in srgb,var(--c-yellow) 70%,var(--c-fg))}
+.u-win.crit .u-bar i{background:var(--c-red);animation:u-pulse 1.8s ease-in-out infinite}
+@keyframes u-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.u-meta{display:flex;justify-content:space-between;gap:8px;color:var(--pl-faint);font-size:10px;min-width:0}
+.u-meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-none{color:var(--pl-faint);font-size:10.5px;padding:1px 0;text-wrap:pretty}
+.u-foot{color:var(--pl-faint);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-bal{display:flex;align-items:baseline;gap:5px;font-size:11px;color:var(--pl-dim);flex-wrap:wrap}
+.u-bal b{color:var(--pl-title)}
+.u-bal .est{color:var(--pl-faint);font-size:10px}
+.win.stacked .usage{grid-template-columns:1fr}
+.win.stacked .u-agents{grid-template-columns:1fr}
+.win.narrow .usage{padding:8px 12px}
+
 /* ── центральная сцена ── */
 .main{
   position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(390px,440px) minmax(0,1fr);gap:0 24px;padding:10px 14px 6px;

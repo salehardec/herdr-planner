@@ -5,6 +5,7 @@ use crate::board::{self, Details, Project, Status, Summary, Task};
 use crate::config::{now_ms, AppConfig};
 use crate::coordinator::{self, CoordinatorView};
 use crate::theme::{self, Theme};
+use crate::usage::{self, Usage};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
@@ -74,6 +75,8 @@ pub struct Snapshot {
     pub summary: Summary,
     pub journal: Vec<JournalEntry>,
     pub coordinator: CoordinatorState,
+    /// Limits and balances from Omarchy's agent usage records.
+    pub usage: Usage,
     pub theme: Theme,
     pub herdr: HerdrInfo,
     pub auth: AuthInfo,
@@ -119,6 +122,7 @@ pub type Shared = Arc<App>;
 impl App {
     pub fn new(cfg: AppConfig) -> Shared {
         let theme = theme::load();
+        let usage = usage::read();
         let snapshot = Snapshot {
             version: VERSION.to_string(),
             at: 0,
@@ -137,6 +141,7 @@ impl App {
                 view: CoordinatorView::default(),
                 source: "herdr-projects coordinator".into(),
             },
+            usage,
             theme,
             herdr: HerdrInfo {
                 running: cfg.herdr_socket.exists(),
@@ -290,6 +295,7 @@ pub async fn refresh(app: &Shared) {
 
     let now = now_ms();
     let theme = theme::load();
+    let usage = usage::read();
     let chat_before = app.chat.lock().await.clone();
     let mut chat = chat_before.clone();
 
@@ -323,6 +329,7 @@ pub async fn refresh(app: &Shared) {
     snap.at = now;
     snap.seq += 1;
     snap.theme = theme;
+    snap.usage = usage;
     snap.herdr.running = cfg.herdr_socket.exists();
     snap.coordinator = CoordinatorState {
         view: coord_view,

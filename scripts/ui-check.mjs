@@ -91,6 +91,28 @@ const statuses = await evalJs('[...new Set([...document.querySelectorAll(".col .
 check('the seven card statuses are drawn', ['failed', 'plan', 'queued', 'ready', 'review', 'waiting', 'working'].every((s) => statuses.includes(s)), statuses.join(','));
 check('the header counts waiting, projects and quiet ones', /ЖДУТ ТЕБЯ\s+9/i.test(await text('#top')) && /ПРОЕКТОВ\s+4/i.test(await text('#top')) && /ТИХИХ\s+1/i.test(await text('#top')), (await text('#top')).replace(/\s+/g, ' ').slice(0, 220));
 
+// Subscription limits: Omarchy's records are already in the fixture; the page
+// only displays them, so a remote browser sees the same numbers.
+check('the limits block lists Claude, omp and pi', await waitFor('document.querySelectorAll(".u-agent").length === 3'));
+const usageText = (await text('#usage')).replace(/\s+/g, ' ');
+check('remaining is the inverse of the used share', /осталось 79 %/.test(usageText) && /осталось 9 %/.test(usageText) && /осталось 3 %/.test(usageText), usageText.slice(0, 260));
+check('reset shows local time and the hours left', /сброс \d\d:\d\d · через \d+ ч/.test(usageText), usageText.slice(0, 260));
+check('a later reset carries its date', /сброс \d\d\.\d\d, \d\d:\d\d/.test(usageText), usageText.slice(0, 260));
+check('80% is a warning and 95% is critical', (await evalJs('document.querySelectorAll(".u-win.warn").length')) === 1 && (await evalJs('document.querySelectorAll(".u-win.crit").length')) === 1);
+check('omp and pi honestly say there is no data', (await text('.u-agent:nth-child(2)')).includes('нет данных') && (await text('.u-agent:nth-child(3)')).includes('нет данных') && usageText.includes('API keys · no subscription'));
+check('an old record is marked stale', (await evalJs('document.querySelectorAll(".u-agent.stale").length')) === 1 && usageText.toLowerCase().includes('устарело'));
+check('every agent reports when its numbers were refreshed', (usageText.match(/обновлено /g) || []).length === 3, usageText.slice(0, 260));
+const limitsAlert = await api('/api/limits');
+check('the bar alert names the worst live window', limitsAlert[0] === 200 && limitsAlert[1].level === 'crit' && limitsAlert[1].worst.label === 'Fable Weekly' && limitsAlert[1].worst.remaining_percent === 3, JSON.stringify(limitsAlert[1]));
+const usageBox = await evalJs(`(() => {
+  const u = document.querySelector('#usage').getBoundingClientRect();
+  const w = document.querySelector('.win').getBoundingClientRect();
+  const m = document.querySelector('#main').getBoundingClientRect();
+  const l = document.querySelector('.lanes').getBoundingClientRect();
+  return { uh: u.height, mh: m.height, overlap: u.bottom > m.top + 1 || m.bottom > l.top + 1, right: u.right - w.right };
+})()`);
+check('the limits block leaves room for the board', usageBox.uh < 240 && usageBox.mh > 220 && !usageBox.overlap && usageBox.right <= 1, JSON.stringify(usageBox));
+
 // Threads must not leave the visible column or cross the bottom lanes.
 const offscreen = await evalJs(`(() => {
   document.querySelectorAll('.col').forEach((c) => { c.scrollTop = c.scrollHeight; });
@@ -196,6 +218,7 @@ const terminalsBefore = calls('terminal.jsonl').length;
 await send('Page.navigate', { url: remoteURL });
 await sleep(1600);
 check('a non-loopback page is a remote client', await evalJs('state.local') === false);
+check('a remote page still shows the limits block', await waitFor('document.querySelectorAll(".u-agent").length === 3 && document.querySelector("#usage").innerText.includes("Fable Weekly")'));
 await click('.card[data-id="alpha/6"]');
 check('a remote page still loads task details', await waitFor('document.querySelector("#laneF").innerText.includes("worktrees")', 5000));
 await click('#laneF [data-act="files"]');
