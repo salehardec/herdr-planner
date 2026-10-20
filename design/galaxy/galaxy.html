@@ -334,6 +334,7 @@ body.simple .ti{min-height:32px;font-size:13px}
   <label>Вариант D · имя центра</label><select id="vname"><option value="Квазар">D1 — Квазар (рекомендация плана)</option><option value="Пульсар">D2 — Пульсар</option></select>
   <label>Вариант F · вертикаль в ручном полёте</label><select id="vvert"><option value="c">F1 — Space вверх, C вниз, Shift форсаж</option><option value="shift">F2 — Space вверх, Shift вниз</option></select>
   <label>Корабль в ручном полёте</label><select id="vnose"><option value="on">Нос крупным планом снизу</option><option value="off">От третьего лица</option></select>
+  <label>ОС vm-a (пример установки yazi)</label><select id="vvmos"><option value="ubuntu">Ubuntu x86_64</option><option value="arch">Arch Linux ARM aarch64</option><option value="mac">macOS arm64 + Homebrew</option><option value="macx">macOS x86_64 без Homebrew</option></select>
   <label>Мышь: чувствительность <span id="sensv"></span></label><input type="range" id="vsens" min="0.3" max="3" step="0.1" style="width:100%">
   <label>Мышь: вертикаль</label><select id="vinv"><option value="0">обычная</option><option value="1">инверсия</option></select>
   <label>Данные</label><select id="data"><option value="demo">Демо: 5 вселенных · 17 планет</option><option value="empty">Первый запуск: пусто</option><option value="big">Нагрузка: 50 вселенных · 500 планет</option></select>
@@ -452,7 +453,7 @@ let TODOS=[
 ];
 
 /* ───────── состояние ───────── */
-const S={data:QS.get('data')||'demo',level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip',vert:'c',sens:'1',inv:'0',reg:'task',nose:'on'}};
+const S={data:QS.get('data')||'demo',level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip',vert:'c',sens:'1',inv:'0',reg:'task',nose:'on',vmos:'ubuntu'}};
 try{Object.assign(S.v,JSON.parse(LS('v')||'{}'))}catch{}
 const QN=()=>S.v.name;
 
@@ -1099,16 +1100,21 @@ $('first').addEventListener('click',e=>{const b=e.target.closest('button,a');if(
 
 /* ───────── yazi на далёкой машине: проверить и поставить ───────── */
 // в продукте: ssh <target> 'command -v yazi; uname -sm; command -v pacman apt-get brew; sudo -n true'
-const REMOTE_OS={'vm-a':{os:'Linux x86_64 · Ubuntu 24.04',pm:'apt-get',sudo:false}};
+// Linux и macOS, x86_64 и arm64: бинарник релиза yazi по `uname -sm`
+const OSES={ubuntu:{os:'Linux x86_64 · Ubuntu 24.04',pm:'apt-get',sudo:false,asset:'yazi-x86_64-unknown-linux-musl.zip'},
+ arch:{os:'Linux aarch64 · Arch Linux ARM',pm:'pacman',sudo:false,asset:'yazi-aarch64-unknown-linux-musl.zip'},
+ mac:{os:'macOS arm64 (Darwin) · Homebrew',pm:'brew',sudo:true,asset:'yazi-aarch64-apple-darwin.zip'},
+ macx:{os:'macOS x86_64 (Darwin) · без Homebrew',pm:null,sudo:false,asset:'yazi-x86_64-apple-darwin.zip'}};
+const REMOTE_OS={get 'vm-a'(){return OSES[S.v.vmos||'ubuntu']}};
 function yaziInstall(g,t,btn){const os=REMOTE_OS[g.id]||{os:'Linux',pm:null,sudo:false};const r=btn.getBoundingClientRect();
-  const rel='yazi-x86_64-unknown-linux-musl.zip';
+  const rel=os.asset,brew=os.pm==='brew';
   openPop(r.left-320,r.top-260,`<b>На ${g.label} нет yazi</b>
-   <div class="dim" style="margin-top:4px;font-size:11.5px">${os.os} · менеджер пакетов ${os.pm||'не найден'} · sudo ${os.sudo?'без пароля':'просит пароль'}</div>
+   <div class="dim" style="margin-top:4px;font-size:11.5px">${os.os} · менеджер пакетов ${os.pm||'не найден'} · ${brew?'brew ставит без sudo':'sudo '+(os.sudo?'без пароля':'просит пароль')}</div>
    <label>Как поставить</label>
-   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="user" checked style="width:auto"> В ~/.local/bin без sudo — готовый бинарник из релиза yazi (рекомендую)</label>
-   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="pm" style="width:auto" ${os.pm?'':'disabled'}> ${os.pm==='apt-get'?'sudo apt-get install yazi':os.pm==='pacman'?'sudo pacman -S yazi':'менеджер пакетов'} — пароль sudo вводишь сам в открывшемся терминале</label>
+   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="user" ${brew?'':'checked'} style="width:auto"> В ~/.local/bin без sudo — бинарник из релиза <code>${rel}</code>${brew?'':' (рекомендую)'}</label>
+   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="pm" style="width:auto" ${brew?'checked':''} ${os.pm?'':'disabled'}> ${brew?'brew install yazi — без sudo, сразу здесь (рекомендую)':os.pm==='apt-get'?'sudo apt-get install yazi — пароль sudo вводишь сам в открывшемся терминале':os.pm==='pacman'?'sudo pacman -S yazi — пароль sudo вводишь сам в открывшемся терминале':'менеджер пакетов не найден'}</label>
    <label>Картинки (PNG, JPG) в yazi</label>
-   <div style="font-size:11.5px;line-height:1.5">Терминал здесь — <b>kitty</b> (первый в xdg-terminal-exec): yazi на ${g.label} рисует картинки протоколом kitty прямо через SSH, на той машине ничего лишнего не нужно, кроме <code>file</code> (есть). Терминал без картинок (alacritty) → открою в kitty; нет такого — запасной вариант <code>chafa</code> на ${g.label} (символами).</div>
+   <div style="font-size:11.5px;line-height:1.5">Терминал здесь — <b>kitty</b> (Linux: первый в xdg-terminal-exec; macOS: <code>open -a kitty</code>, также Ghostty, WezTerm, iTerm2): yazi на ${g.label} рисует картинки протоколом kitty прямо через SSH, на той машине ничего лишнего не нужно, кроме <code>file</code> (есть). Терминал без картинок (alacritty) → открою в kitty; нет такого — запасной вариант <code>chafa</code> на ${g.label} (символами).</div>
    <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px;margin-top:6px"><input type="checkbox" id="ychafa" style="width:auto"> поставить и chafa (запасной просмотр символами, нужен ${os.pm||'менеджер пакетов'})</label>
    <div class="dim" style="font-size:11px;margin-top:6px">Планировщик пароли не спрашивает и не хранит; ставится только для твоего пользователя на ${g.label}.</div>
    <ol id="yst" style="list-style:none;padding:0;margin:8px 0 0;font-size:11.5px"></ol>
@@ -1116,8 +1122,9 @@ function yaziInstall(g,t,btn){const os=REMOTE_OS[g.id]||{os:'Linux',pm:null,sudo
   $('yx').onclick=closePop;
   $('yg').onclick=()=>{const b=$('yg');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Точно? Ставлю';return}
     const how=$('pop').querySelector('input[name=yi]:checked').value;b.disabled=true;
+    if(how==='pm'&&brew){g.yazi=true;closePop();toast(`ssh ${g.target} 'brew install yazi' — готово · открыт терминал: ssh -t ${g.target} 'cd ~/Projects/${t.repo} && exec yazi'`);return}
     if(how==='pm'){closePop();toast(`Открыт терминал: ssh -t ${g.target} 'sudo ${os.pm} install -y yazi' — введи там пароль sudo`);return}
-    const st=[`ssh ${g.target} 'mkdir -p ~/.local/bin'`,`ssh ${g.target} 'command -v file' → /usr/bin/file (нужен yazi для типов файлов)`,`curl -fsSL https://github.com/sxyazi/yazi/releases/latest/download/${rel} -o /tmp/yazi.zip`,`unzip -oj /tmp/yazi.zip '*/yazi' '*/ya' -d ~/.local/bin`,`~/.local/bin/yazi --version → Yazi 25.x`,`проверка картинок: kitty ↔ yazi по SSH — протокол kitty ✓`];if($('ychafa').checked)st.push(`терминал: ssh -t ${g.target} 'sudo ${os.pm} install -y chafa' — пароль вводишь сам`);
+    const st=[`ssh ${g.target} 'mkdir -p ~/.local/bin'`,`ssh ${g.target} 'command -v file' → /usr/bin/file (нужен yazi для типов файлов)`,`uname -sm → ${os.os.split(' ·')[0]} → ${rel}`,`curl -fsSL https://github.com/sxyazi/yazi/releases/latest/download/${rel} -o /tmp/yazi.zip`,`unzip -oj /tmp/yazi.zip '*/yazi' '*/ya' -d ~/.local/bin`,`~/.local/bin/yazi --version → Yazi 25.x`,`проверка картинок: kitty ↔ yazi по SSH — протокол kitty ✓`];if($('ychafa').checked)st.push(`терминал: ssh -t ${g.target} 'sudo ${os.pm} install -y chafa' — пароль вводишь сам`);
     const L=$('yst');L.innerHTML=st.map(c=>`<li class="dim" style="padding:2px 0">· <code>${esc(c)}</code></li>`).join('');
     st.forEach((c,i)=>setTimeout(()=>{L.children[i].className='';L.children[i].firstChild.textContent='✓ ';
       if(i===st.length-1){g.yazi=true;setTimeout(()=>{closePop();toast(`yazi поставлен на ${g.label}, картинки — через kitty · открыт терминал kitty: ssh -t ${g.target} 'cd ~/Projects/${t.repo} && exec ~/.local/bin/yazi'`)},700)}},400+i*600))}}
@@ -1185,7 +1192,7 @@ function applyTheme(){const t=THEMES[S.theme],r=document.documentElement.style;
   for(const[k,v]of Object.entries(m))r.setProperty('--c-'+k,t[v]);document.documentElement.dataset.mode=t.mode}
 $('theme').innerHTML=Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.label} · ${t.mode==='light'?'светлая':'тёмная'}</option>`).join('');
 $('theme').value=S.theme;$('simple').value=S.simple?'1':'0';
-for(const k of['chat','ship','hint','name','kan','vert','sens','inv','reg','nose'])$('v'+k).value=S.v[k];$('sensv').textContent='×'+S.v.sens;
+for(const k of['chat','ship','hint','name','kan','vert','sens','inv','reg','nose','vmos'])$('v'+k).value=S.v[k];$('sensv').textContent='×'+S.v.sens;
 $('vsens').addEventListener('input',e=>{S.v.sens=e.target.value;$('sensv').textContent='×'+S.v.sens});
 $('tw').addEventListener('change',e=>{const id=e.target.id;
   if(id==='theme'){S.theme=e.target.value;LSset('theme',S.theme);applyTheme()}
