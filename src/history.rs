@@ -10,6 +10,7 @@
 //! and the page keeps showing the tail of the Coordinator's window.
 
 use crate::config::{home, AppConfig};
+use crate::db::{chat_row_hash, ChatHit, ChatTurnRow, Db};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -295,6 +296,47 @@ pub fn page(cfg: &AppConfig, before: Option<usize>, limit: usize) -> Page {
     }
 }
 
+/// Brings the index of the Coordinator's turns (in the database) up to date with the
+/// transcripts. Turn `n` of the index is turn `n` of [`page`]. Turns are compared with
+/// the stored ones from the start; the first that differs and all after it are
+/// rewritten, so a new session, a changed last answer or a shifted numbering all
+/// come out right. Returns the number of turns now indexed.
+pub fn sync_index(db: &Db, cfg: &AppConfig) -> usize {
+    let files = transcripts(cfg);
+    let all: Vec<Turn> = files.iter().flat_map(|p| turns_of(p)).collect();
+    let stored = db.chat_turn_hashes();
+    let mut first = 0;
+    while let Some(t) = all.get(first) {
+        match stored.get(first) {
+            Some((n, h)) if *n == first && *h == chat_row_hash(t.at, t.from, &t.q, &t.a) => {
+                first += 1
+            }
+            _ => break,
+        }
+    }
+    if first < all.len() || stored.len() != all.len() {
+        let tail: Vec<ChatTurnRow> = all[first..]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| ChatTurnRow {
+                n: first + i,
+                at: t.at,
+                from: t.from.to_string(),
+                q: t.q.clone(),
+                a: t.a.clone(),
+            })
+            .collect();
+        db.chat_turns_replace_from(first, &tail);
+    }
+    all.len()
+}
+
+/// The Coordinator's turns matching `q`, best first, from the index. Call
+/// [`sync_index`] first for the index to show the latest turns.
+pub fn search(db: &Db, q: &str, limit: usize) -> Vec<ChatHit> {
+    db.chat_search(q, limit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,5 +425,70 @@ mod tests {
             )),
             "-home-salehardec--herdr-projects-data-coordinator-default-chat"
         );
+    }
+
+    fn line(kind: &str, at: &str, body: &str) -> String {
+        format!(r#"{{"type":"{kind}","timestamp":"{at}",{body}}}"#)
+    }
+
+    #[test]
+    fn the_index_follows_the_transcript_numbering() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = dir.path().join("claude");
+        // Only this test reads CLAUDE_CONFIG_DIR.
+        std::env::set_var("CLAUDE_CONFIG_DIR", &claude);
+        let mut cfg = AppConfig::load(&[]);
+        cfg.data_dir = dir.path().join("data");
+        let chat = cfg.data_dir.join("coordinator").join("default").join("chat");
+        std::fs::create_dir_all(&chat).unwrap();
+        let chat = std::fs::canonicalize(&chat).unwrap();
+        let folder = claude.join("projects").join(project_folder(&chat));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("s1.jsonl");
+        let q1 = line("user", "2026-10-19T05:56:05.000Z", r#""message":{"content":"первый вопрос"}"#);
+        let a1 = line(
+            "assistant",
+            "2026-10-19T05:56:09.000Z",
+            r#""message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ответ про пиццу"}]}"#,
+        );
+        std::fs::write(&file, format!("{q1}\n{a1}\n")).unwrap();
+
+        let db = Db::memory().unwrap();
+        assert_eq!(sync_index(&db, &cfg), 1);
+        assert_eq!(search(&db, "пиццу", 10).len(), 1);
+        assert_eq!(search(&db, "пиццу", 10)[0].n, 0);
+
+        // A new question and its answer: appended, nothing before them is rewritten.
+        let q2 = line("user", "2026-10-19T06:00:00.000Z", r#""message":{"content":"второй вопрос"}"#);
+        std::fs::write(&file, format!("{q1}\n{a1}\n{q2}\n")).unwrap();
+        assert_eq!(sync_index(&db, &cfg), 2);
+        assert_eq!(search(&db, "второй", 10)[0].n, 1);
+
+        // The last answer changes while the Coordinator works.
+        let a2 = line(
+            "assistant",
+            "2026-10-19T06:00:30.000Z",
+            r#""message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ответ про бюджет"}]}"#,
+        );
+        std::fs::write(&file, format!("{q1}\n{a1}\n{q2}\n{a2}\n")).unwrap();
+        assert_eq!(sync_index(&db, &cfg), 2);
+        assert!(search(&db, "пиццу", 10).len() == 1, "the first turn is kept");
+        assert_eq!(search(&db, "бюджет", 10)[0].n, 1);
+
+        // A new session file is older than the current one: the numbering shifts.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let older = folder.join("s0.jsonl");
+        std::fs::write(&older, format!("{}\n", line("user", "2026-10-18T10:00:00.000Z", r#""message":{"content":"старый"}"#))).unwrap();
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&older).unwrap().set_modified(t).unwrap();
+        assert_eq!(sync_index(&db, &cfg), 3);
+        assert_eq!(search(&db, "старый", 10)[0].n, 0, "the older session comes first");
+        assert_eq!(search(&db, "пиццу", 10)[0].n, 1, "numbers follow the page()");
+        assert_eq!(page(&cfg, None, 50).total, 3);
+
+        // The transcripts go away: the index is emptied too.
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(sync_index(&db, &cfg), 0);
+        assert!(search(&db, "пиццу", 10).is_empty());
     }
 }
