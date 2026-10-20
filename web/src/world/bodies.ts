@@ -5,7 +5,7 @@
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group,
   InstancedBufferAttribute, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshBasicMaterial,
-  OctahedronGeometry, Points, PointsMaterial, Quaternion, ShaderMaterial, SphereGeometry, TetrahedronGeometry,
+  Mesh, OctahedronGeometry, Points, PointsMaterial, RingGeometry, Quaternion, ShaderMaterial, SphereGeometry, TetrahedronGeometry,
   TorusGeometry, Vector3, Euler,
 } from 'three';
 import type { Layout, PlanetLayout, UniverseLayout } from './layout';
@@ -182,7 +182,10 @@ export class Bodies {
     }
     this.moons = new InstancedMesh(new SphereGeometry(0.4, 8, 6), new MeshBasicMaterial({ transparent: true, opacity: 0.95 }), moonCap);
     this.tails = new InstancedMesh(new SphereGeometry(0.3, 6, 4), new MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false, blending: AdditiveBlending }), moonCap * 6);
+    this.planets.setColorAt(0, _c.set(0xffffff));
     for (const m of [this.halos, this.rings, ...Object.values(this.marks), this.moons, this.tails]) {
+      // The colour attribute must exist before the first draw, or the program is built without it.
+      m.setColorAt(0, _c.set(0xffffff));
       m.instanceMatrix.setUsage(DynamicDrawUsage);
       m.frustumCulled = false;
       m.count = 0;
@@ -315,8 +318,8 @@ export class Bodies {
   ringFx(id: string, status: Status, now: number, group: Group): void {
     const r = this.byId.get(id);
     if (!r || this.simple) return;
-    const mesh = new (_meshCtor())(
-      new (_ringGeo())(r.p.size * 1.1, r.p.size * 1.25, 32),
+    const mesh = new Mesh(
+      new RingGeometry(r.p.size * 1.1, r.p.size * 1.25, 32),
       new MeshBasicMaterial({ color: this.pal.status[status], transparent: true, opacity: 0.9, side: 2, depthWrite: false }),
     );
     mesh.position.copy(r.item.pos);
@@ -507,7 +510,3 @@ export class Bodies {
   }
 }
 
-// Lazy constructors keep the import list short (Mesh/RingGeometry are only used for effects).
-import { Mesh, RingGeometry } from 'three';
-function _meshCtor(): typeof Mesh { return Mesh; }
-function _ringGeo(): typeof RingGeometry { return RingGeometry; }

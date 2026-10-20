@@ -1,4 +1,4 @@
-.top{position:absolute;top:0;left:0;right:0;height:52px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,560px) minmax(0,1fr);align-items:center;gap:12px;padding:0 14px;pointer-events:none;z-index:30;background:linear-gradient(180deg,color-mix(in srgb,var(--c-bg-darker) 70%,transparent),transparent)}
+.top{position:absolute;top:0;left:0;right:0;height:52px;display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,440px) auto;align-items:center;gap:12px;padding:0 14px;pointer-events:none;z-index:30;background:linear-gradient(180deg,color-mix(in srgb,var(--c-bg-darker) 70%,transparent),transparent)}
 .top>*{pointer-events:auto}
 .crumbs{min-width:0;display:flex;gap:4px;align-items:center;font-size:13px;white-space:nowrap;overflow:hidden}
 .crumbs button{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;background:none;border:0;padding:2px 5px;border-radius:4px;color:var(--pl-dim)}
@@ -24,7 +24,7 @@
 .limchip.lim-warn{color:var(--c-yellow);border-color:color-mix(in srgb,var(--c-yellow) 45%,var(--pl-line))}
 .limchip.lim-crit{color:var(--pl-danger);border-color:color-mix(in srgb,var(--c-red) 50%,var(--pl-line))}
 .limchip .lim-ag{color:var(--pl-faint);font-size:10.5px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:1100px){.limchip .lim-ag{display:none}}
+@media (max-width:1700px){.limchip .lim-ag{display:none}}
 @media (max-width:900px){
   .top{grid-template-columns:1fr auto;grid-template-areas:"crumbs right" "search search";height:92px;row-gap:6px;padding-top:6px}
   .top .crumbs{grid-area:crumbs}.top .right{grid-area:right}.top .top-search{grid-area:search}

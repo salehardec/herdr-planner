@@ -13,7 +13,7 @@
 //! only through `taskmeta::repos` and `show --json`.
 
 // Not wired to HTTP yet (the server belongs to the lead); remove once it is.
-#![allow(dead_code)]
+
 
 use crate::config::{expand_home, AppConfig};
 use crate::gitlag;

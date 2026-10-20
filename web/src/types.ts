@@ -159,6 +159,7 @@ export interface ChatMessage {
 
 export interface CoordinatorState {
   status: string;
+  status_line: string;
   reply: string;
   busy: boolean;
   dialog: boolean;
@@ -195,7 +196,7 @@ export interface Galaxy {
   why: Why | null;
   version: string;
   host: string;
-  coordinator: { status: string; reply: string; talk: string };
+  coordinator: { status: string; reply: string; talk: { you: boolean; text: string }[] };
   projects: RemoteProject[];
   tasks: Task[];
   links: Link[];

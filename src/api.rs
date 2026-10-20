@@ -267,3 +267,195 @@ pub async fn galaxy_add(
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, clip(format!("не удалось открыть терминал: {e}"))),
     }
 }
+
+/* ───────── universes (projects) ───────── */
+
+#[derive(Deserialize)]
+pub struct FsQuery {
+    path: String,
+    galaxy: Option<String>,
+}
+
+/// `GET /api/fs/complete?path=&galaxy=`: folders for the path field, on this machine or a far one.
+pub async fn fs_complete(State(app): State<Shared>, Query(q): Query<FsQuery>) -> Response {
+    if q.path.contains('\0') || q.path.len() > 1000 {
+        return error(StatusCode::BAD_REQUEST, "bad path");
+    }
+    match q.galaxy.as_deref().filter(|g| !g.is_empty()) {
+        Some(label) => {
+            if !machines::valid_label(label) {
+                return error(StatusCode::BAD_REQUEST, "bad machine label");
+            }
+            match crate::universe::complete_path_remote(&app.cfg, label, &q.path).await {
+                Ok(list) => Json(json!({"ok": true, "entries": list})).into_response(),
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            }
+        }
+        None => {
+            let roots: Vec<String> = taskmeta::repos(&app.cfg.data_dir).into_iter().map(|r| r.root).collect();
+            let path = q.path.clone();
+            match tokio::task::spawn_blocking(move || crate::universe::complete_path(&path, &roots, 24)).await {
+                Ok(list) => Json(json!({"ok": true, "entries": list})).into_response(),
+                Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct InspectBody {
+    input: String,
+}
+
+/// `POST /api/universe/inspect`: what an address or a folder is, and whether the operator may write to it.
+pub async fn universe_inspect(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<InspectBody>) -> Response {
+    if !same_origin(&headers) {
+        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
+    }
+    match crate::universe::inspect(&app.cfg, body.input.trim()).await {
+        Ok(i) => Json(json!({"ok": true, "inspect": i})).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"ok": false, "error": e}))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct AddUniverseBody {
+    #[serde(flatten)]
+    req: crate::universe::AddRequest,
+    galaxy: Option<String>,
+    confirm: Option<bool>,
+}
+
+/// `POST /api/universe/add`: clones and registers in the background; the steps arrive as `progress` events.
+pub async fn universe_add(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<AddUniverseBody>,
+) -> Response {
+    if !same_origin(&headers) {
+        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
+    }
+    if body.confirm != Some(true) {
+        return error(StatusCode::BAD_REQUEST, "adding a universe needs an explicit confirmation");
+    }
+    let galaxy = body.galaxy.clone().filter(|g| !g.is_empty());
+    if galaxy.is_none() && !client_is_local(addr, &headers) && app.cfg.is_loopback() {
+        return error(StatusCode::FORBIDDEN, "only from this machine");
+    }
+    if let Some(g) = &galaxy {
+        if !machines::valid_label(g) {
+            return error(StatusCode::BAD_REQUEST, "bad machine label");
+        }
+    }
+    let job = format!("u{}", now_ms());
+    let app2 = app.clone();
+    let req = body.req;
+    let job2 = job.clone();
+    tokio::spawn(async move {
+        let bus = app2.bus.clone();
+        let jid = job2.clone();
+        let progress = move |steps: &[crate::universe::Step]| {
+            bus.send("progress", json!({"job": jid, "steps": steps, "done": false}).to_string());
+        };
+        let result = match &galaxy {
+            Some(label) => crate::universe::add_remote(&app2.cfg, label, &req, &progress).await,
+            None => crate::universe::add(&app2.cfg, &req, &progress).await,
+        };
+        let payload = match result {
+            Ok(r) => json!({"job": job2, "done": true, "ok": true, "result": r}),
+            Err(e) => json!({"job": job2, "done": true, "ok": false, "error": e}),
+        };
+        app2.bus.send("progress", payload.to_string());
+        app::refresh(&app2).await;
+        if let Some(label) = &galaxy {
+            let _ = ask_galaxy(&app2, label).await;
+        }
+    });
+    Json(json!({"ok": true, "job": job})).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct InfoQuery {
+    repo: String,
+}
+
+/// `GET /api/universe/info?repo=`: the fork facts of a universe on this machine (read-only git, board settings).
+pub async fn universe_info(State(app): State<Shared>, Query(q): Query<InfoQuery>) -> Response {
+    if !taskmeta::valid_repo(&q.repo) {
+        return error(StatusCode::BAD_REQUEST, "bad universe name");
+    }
+    let Some(info) = taskmeta::repos(&app.cfg.data_dir).into_iter().find(|r| r.name == q.repo) else {
+        return error(StatusCode::NOT_FOUND, "no such universe");
+    };
+    let root = info.root.clone();
+    let git = |args: Vec<String>| {
+        let root = root.clone();
+        async move {
+            let out = tokio::process::Command::new("git")
+                .arg("-C").arg(&root).args(args)
+                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
+                .output().await.ok()?;
+            out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
+        }
+    };
+    let upstream = git(vec!["remote".into(), "get-url".into(), "upstream".into()]).await;
+    let origin = git(vec!["remote".into(), "get-url".into(), "origin".into()]).await;
+    let behind = if upstream.is_some() { crate::universe::upstream_lag(&root).await } else { None };
+    let settings = app::run_board(&app.cfg, &["show", "--repo", &q.repo, "--json"], Duration::from_secs(10))
+        .await
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .unwrap_or(json!({}));
+    let host = origin.as_deref().and_then(|o| crate::universe::parse_address(o).ok()).map(|a| json!({"host": a.host, "kind": a.kind, "path": a.path()}));
+    Json(json!({
+        "ok": true, "repo": q.repo, "root": root, "origin": origin, "upstream": upstream, "upstream_behind": behind,
+        "settings": settings, "host": host,
+    })).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct ForkBody {
+    repo: String,
+    op: String,
+    title: Option<String>,
+    body: Option<String>,
+    confirm: Option<bool>,
+}
+
+/// `POST /api/universe/fork`: «подтянуть» (a board task), «PR/MR в оригинал» and «превратить в форк».
+pub async fn universe_fork(State(app): State<Shared>, headers: HeaderMap, Json(b): Json<ForkBody>) -> Response {
+    if !same_origin(&headers) {
+        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
+    }
+    if b.confirm != Some(true) {
+        return error(StatusCode::BAD_REQUEST, "this needs an explicit confirmation");
+    }
+    let Some(info) = taskmeta::repos(&app.cfg.data_dir).into_iter().find(|r| r.name == b.repo) else {
+        return error(StatusCode::NOT_FOUND, "no such universe");
+    };
+    match b.op.as_str() {
+        "pull" => {
+            let text = "Влить свежий upstream/main в форк (git fetch upstream; git merge upstream/main), проверить и запушить".to_string();
+            match app::run_board(&app.cfg, &["add", &text, "--repo", &b.repo], Duration::from_secs(60)).await {
+                Ok(out) => { app::refresh(&app).await; Json(json!({"ok": true, "out": clip(out)})).into_response() }
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            }
+        }
+        "pr" => {
+            let title = b.title.clone().unwrap_or_default();
+            if title.trim().is_empty() || title.len() > 200 {
+                return error(StatusCode::BAD_REQUEST, "give a title for the request");
+            }
+            match crate::universe::open_pull_request(&app.cfg, &info.root, title.trim(), b.body.as_deref().unwrap_or("")).await {
+                Ok(url) => Json(json!({"ok": true, "url": url})).into_response(),
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            }
+        }
+        "fork" => match crate::universe::make_fork(&app.cfg, &info.root).await {
+            Ok(out) => { app::update_lag(&app).await; Json(json!({"ok": true, "out": clip(out)})).into_response() }
+            Err(e) => error(StatusCode::BAD_GATEWAY, e),
+        },
+        _ => error(StatusCode::BAD_REQUEST, "unknown operation"),
+    }
+}

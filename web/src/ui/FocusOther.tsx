@@ -18,7 +18,7 @@ export function contextLevel(p: number): 'ok' | 'warn' | 'crit' {
 }
 
 /** The Coordinator's memory: the context filled, and the two buttons that clear room. */
-export function Memory(): JSX.Element {
+export function Memory(props: { compact?: boolean } = {}): JSX.Element {
   const c = snap.value?.coordinator;
   const far = galaxyId.value !== '';
   const ctx = c?.context;
@@ -28,7 +28,7 @@ export function Memory(): JSX.Element {
   const newOn = armed.value?.key === 'coordinator:new';
   const canCompact = far ? true : !!c?.can_compact;
   return (
-    <div class={`memory ${level}`} id="memory">
+    <div class={`memory ${level} ${props.compact ? 'compact' : ''}`} id={props.compact ? 'memory-c' : 'memory'}>
       <div class="mhead">
         <span>{t('memory.title')}</span>
         <b>{far ? '—' : ctx?.known ? `${pct} %` : t('memory.unknown')}</b>
@@ -66,7 +66,7 @@ export function QuasarFocus(): JSX.Element {
         <span class={`badge s-${c?.busy ? 'working' : c?.dialog ? 'waiting' : 'queued'}`}><Gl n="quasar" />{far ? (g?.coordinator.status || '—') : (c?.status || '—')}</span>
       </div>
       <h2>{t('quasar.voice')}</h2>
-      <p class="hint">{far ? t('quasar.farText') : (c?.view?.status_line ?? c?.status_line ?? '')}</p>
+      <p class="hint">{far ? t('quasar.farText') : (c?.status_line ?? '')}</p>
       <Memory />
       <h3>{t('quasar.waits', { n: list.length })}</h3>
       {list.length === 0 ? <div class="hint">{t('wait.none')}</div> : list.map((r, i) => (

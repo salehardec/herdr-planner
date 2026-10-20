@@ -1,8 +1,8 @@
 /* The operator's ship, seen from behind (autopilot) or as the nose in front
    of the camera (manual flight), and the streaks of the warp tunnel. */
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, Group, LineSegments,
-  Mesh, MeshBasicMaterial, ShaderMaterial, Sprite, SpriteMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, EdgesGeometry, Group, LineBasicMaterial,
+  LineSegments, Mesh, MeshBasicMaterial, ShaderMaterial, Sprite, SpriteMaterial,
 } from 'three';
 import type { Palette } from './palette';
 
@@ -30,17 +30,25 @@ export class Ship {
   private flameTex = flameTexture();
   private hullMat: MeshBasicMaterial;
   private wingMat: MeshBasicMaterial;
+  private edgeMat!: LineBasicMaterial;
+  private wingEdge!: LineBasicMaterial;
   private pose: ShipPose = 'parked';
   private blend = 0; // 0 parked … 1 nose
   private speed = 0;
   private bank = 0;
 
   constructor() {
-    this.hullMat = new MeshBasicMaterial({ color: 0xdddddd });
-    this.wingMat = new MeshBasicMaterial({ color: 0x999999, side: DoubleSide });
-    const hull = new Mesh(new ConeGeometry(0.55, 3.2, 5), this.hullMat);
+    this.hullMat = new MeshBasicMaterial({ color: 0x2a2320 });
+    this.wingMat = new MeshBasicMaterial({ color: 0x3a2f28, side: DoubleSide });
+    const hullGeo = new ConeGeometry(0.55, 3.2, 5);
+    const hull = new Mesh(hullGeo, this.hullMat);
     hull.rotation.x = -Math.PI / 2; // the cone's tip points to -Z
     this.body.add(hull);
+    // Neon edges: the ship is drawn like the rest of the Galaxy, in light.
+    this.edgeMat = new LineBasicMaterial({ color: 0xffffff });
+    const edges = new LineSegments(new EdgesGeometry(hullGeo), this.edgeMat);
+    edges.rotation.x = -Math.PI / 2;
+    this.body.add(edges);
     const wingGeo = new BufferGeometry();
     wingGeo.setAttribute('position', new BufferAttribute(new Float32Array([
       0, 0, -0.4, 2.1, -0.15, 1.2, 0, 0, 1.3, // right
@@ -48,6 +56,8 @@ export class Ship {
     ]), 3));
     wingGeo.computeVertexNormals();
     this.body.add(new Mesh(wingGeo, this.wingMat));
+    this.wingEdge = new LineBasicMaterial({ color: 0xffffff });
+    this.body.add(new LineSegments(new EdgesGeometry(wingGeo), this.wingEdge));
     this.flame = new Sprite(new SpriteMaterial({
       map: this.flameTex, transparent: true, depthWrite: false, blending: AdditiveBlending, color: 0xffaa55,
     }));
@@ -59,8 +69,10 @@ export class Ship {
   }
 
   setPalette(pal: Palette): void {
-    this.hullMat.color.copy(pal.fgBright).lerp(pal.accent, 0.25);
-    this.wingMat.color.copy(pal.accent).lerp(pal.fg, 0.2);
+    this.hullMat.color.copy(pal.bg).lerp(pal.fg, 0.14);
+    this.wingMat.color.copy(pal.bg).lerp(pal.accent, 0.22);
+    this.edgeMat.color.copy(pal.accent).multiplyScalar(1.4);
+    this.wingEdge.color.copy(pal.accent).lerp(pal.fgBright, 0.3).multiplyScalar(1.3);
     (this.flame.material as SpriteMaterial).color.copy(pal.accent).lerp(pal.status.working, 0.45);
   }
 
@@ -74,8 +86,8 @@ export class Ship {
     this.bank += (bank - this.bank) * (1 - Math.exp(-dt * 8));
     const b = this.blend;
     // parked: below and ahead of the camera · nose: closer, lower, bigger.
-    this.group.position.set(0, -1.7 - b * 1.45, -7.4 + b * 2.4);
-    this.group.scale.setScalar(1 + b * 1.35);
+    this.group.position.set(0, -1.55 - b * 0.9, -7.2 + b * 2.4);
+    this.group.scale.setScalar(0.4 + b * 1.0);
     this.body.rotation.z = this.bank;
     this.body.rotation.x = 0.1 + b * 0.18;
     const f = 0.8 + this.speed * 2.2 + (simple ? 0 : 0.18 * Math.sin(performance.now() * 0.02));

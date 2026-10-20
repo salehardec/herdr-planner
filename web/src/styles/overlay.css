@@ -24,7 +24,7 @@
 .speedo b{font-size:18px;color:var(--pl-title)}
 .speedo .bar{width:120px;height:4px;border-radius:2px;background:var(--pl-line);overflow:hidden}
 .speedo .bar i{display:block;height:100%;background:var(--pl-accent);width:var(--w,0%)}
-.hintcard{position:absolute;z-index:11;right:12px;bottom:68px;width:300px;padding:10px 12px;font-size:12px}
+.hintcard{position:absolute;z-index:11;right:414px;bottom:68px;width:300px;padding:10px 12px;font-size:12px}
 .hintcard h5{margin:0 0 6px;font-size:12px;color:var(--pl-title);font-weight:600}
 .hintcard .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center}
 .hintcard .x{position:absolute;top:6px;right:8px;background:none;border:0;color:var(--pl-dim)}
@@ -34,5 +34,5 @@
 .nogl b{color:var(--pl-title);font-size:13px}
 .kbar{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;z-index:15}
 .win.manual .kanban{opacity:0;pointer-events:none}
-.win.manual .hintcard{right:12px;bottom:90px}
+.win.manual .hintcard{right:414px;bottom:90px}
 .win.manual .kbar{opacity:.85}

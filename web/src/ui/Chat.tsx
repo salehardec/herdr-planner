@@ -15,6 +15,7 @@ import { t } from '../i18n';
 import { dayTimeOf, timeOf } from '../util/dates';
 import { Gl } from './Gl';
 import { RichText } from './RichText';
+import { Memory } from './FocusOther';
 import type { TurnData } from '../types';
 import './chat.css';
 
@@ -198,6 +199,7 @@ export function Chat(): JSX.Element {
         />
         <button class="btn sm" id="chide" type="button" title="/" onClick={() => { panels.chat.value = false; }}>{t('chat.hide')}</button>
       </header>
+      {!far && <div class="cmem"><Memory compact /></div>}
       {c.q.trim().length >= 2 && (
         <div id="chits" class="chits">
           {c.hitsBusy && c.hits.length === 0 && <div class="h dim">{t('chat.searching')}</div>}

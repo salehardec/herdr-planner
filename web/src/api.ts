@@ -29,6 +29,8 @@ export const post = <T = any>(path: string, body?: unknown): Promise<T> =>
 type Listener = () => void;
 const chatListeners = new Set<Listener>();
 export const onChatEvent = (fn: Listener): (() => void) => { chatListeners.add(fn); return () => chatListeners.delete(fn); };
+const progressListeners = new Set<(p: any) => void>();
+export const onProgress = (fn: (p: any) => void): (() => void) => { progressListeners.add(fn); return () => progressListeners.delete(fn); };
 let stateListener: ((s: Snapshot) => void) | null = null;
 export const onState = (fn: (s: Snapshot) => void): void => { stateListener = fn; };
 
@@ -67,6 +69,9 @@ export function connect(): void {
       if (fallback) { clearInterval(fallback); fallback = null; }
     });
     es.addEventListener('chat', () => chatListeners.forEach((fn) => fn()));
+    es.addEventListener('progress', (e) => {
+      try { const p = JSON.parse((e as MessageEvent).data); progressListeners.forEach((fn) => fn(p)); } catch { /* a broken frame */ }
+    });
     es.onerror = () => {
       live.value = false;
       if (!fallback) fallback = window.setInterval(() => { void pollOnce(); }, 30000);

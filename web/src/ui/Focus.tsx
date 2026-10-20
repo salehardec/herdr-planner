@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import {
-  armed, currentView, details, galaxies, galaxyId, linkSel, panels, requests, selected, snap, taskOf, tellDraft,
+  armed, currentView, details, galaxies, galaxyId, linkSel, panels, requests, screens, selected, snap, taskOf, tellDraft,
 } from '../store';
 import { api } from '../api';
 import {
@@ -140,7 +140,7 @@ function TaskFocus(props: { task: Task }): JSX.Element {
         )}
       </div>
       {home && !local && <div class="remote">{t('focus.remoteFiles', { path: worktree || d?.reports_dir || t('focus.none') })}</div>}
-      {home && screens_open(task.id) && <Screen target={task.id} label={t('focus.agentScreen')} />}
+      {home && screens.value[task.id] && <Screen target={task.id} label={t('focus.agentScreen')} />}
       <TellBox task={task} />
 
       {(task.status === 'done' || cl?.text) && (
@@ -191,11 +191,6 @@ function TaskFocus(props: { task: Task }): JSX.Element {
       )}
     </div>
   );
-}
-
-function screens_open(id: string): boolean {
-  void id;
-  return false;
 }
 
 function failureText(f: any): string {

@@ -5,7 +5,7 @@
    through this interface only. */
 
 import {
-  ACESFilmicToneMapping, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene,
+  NoToneMapping, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene,
   TorusGeometry, Vector3, WebGLRenderer, HalfFloatType, Line, BufferGeometry, LineDashedMaterial,
 } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
@@ -178,7 +178,7 @@ export function createWorld(opts: WorldOptions): World {
   scene.add(camera);
   let pal: Palette = makePalette(DEFAULT_COLORS, 'dark');
   scene.background = pal.bg.clone();
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = NoToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.setPixelRatio(simple ? 1 : Math.min(devicePixelRatio || 1, 1.75));
 

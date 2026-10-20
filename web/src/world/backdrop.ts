@@ -41,7 +41,7 @@ function discTexture(groups: number, pal: Palette, size = 512): CanvasTexture {
     const scale = half / 820; // world units → px
     g.translate(half, half);
     const core = g.createRadialGradient(0, 0, 0, 0, 0, half * 0.5);
-    core.addColorStop(0, 'rgba(255,255,255,0.5)');
+    core.addColorStop(0, 'rgba(255,255,255,0.16)');
     core.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = core;
     g.fillRect(-half, -half, size, size);
@@ -82,7 +82,7 @@ export class Backdrop {
       new PlaneGeometry(1640, 1640),
       new MeshBasicMaterial({
         map: discTexture(groups, pal), transparent: true, depthWrite: false, side: DoubleSide,
-        blending: pal.mode === 'light' ? NormalBlending : AdditiveBlending, opacity: pal.mode === 'light' ? 0.5 : 0.9,
+        blending: pal.mode === 'light' ? NormalBlending : AdditiveBlending, opacity: pal.mode === 'light' ? 0.45 : 0.5,
       }),
     );
     this.disc.rotation.x = -Math.PI / 2;

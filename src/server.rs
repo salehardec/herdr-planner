@@ -51,6 +51,11 @@ pub fn router(app: Shared) -> Router {
         .route("/api/task/closing", get(api::closing_api))
         .route("/api/galaxy/ask", post(api::galaxy_ask))
         .route("/api/galaxy/add", post(api::galaxy_add))
+        .route("/api/fs/complete", get(api::fs_complete))
+        .route("/api/universe/inspect", post(api::universe_inspect))
+        .route("/api/universe/add", post(api::universe_add))
+        .route("/api/universe/info", get(api::universe_info))
+        .route("/api/universe/fork", post(api::universe_fork))
         .route("/api/logout", post(api_logout))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),
@@ -813,6 +818,8 @@ struct ActionBody {
     ids: Option<Vec<String>>,
     /// To whom a list item is addressed: empty, `quasar` or a task id.
     to: Option<String>,
+    /// A number the action carries (how far a clone is behind).
+    n: Option<u32>,
 }
 
 /// `claude/claude-sonnet-5-5`, `omp/deepseek/deepseek-v4-flash`: what `--worker.agent` takes.
@@ -1044,6 +1051,15 @@ async fn api_action(
                 Err(e) => error(StatusCode::BAD_GATEWAY, e),
             };
         }
+        "suggest-update" => {
+            let repo = body.repo.as_deref().unwrap_or("").trim().to_string();
+            if !valid_repo(&repo) {
+                return error(StatusCode::BAD_REQUEST, "bad universe name");
+            }
+            let behind = body.n.unwrap_or(0);
+            let title = format!("Обновить главную ветку из origin (git pull --ff-only), отстаёт на {behind}");
+            run_board(&app.cfg, &["add", title.as_str(), "--repo", repo.as_str()], Duration::from_secs(60)).await
+        }
         "coordinator-compact" => {
             if body.confirm != Some(true) {
                 return error(StatusCode::BAD_REQUEST, "compacting needs an explicit confirmation");
@@ -1135,6 +1151,39 @@ async fn remote_action(app: &Shared, galaxy: &str, body: &ActionBody) -> Respons
     use crate::machines;
     if !machines::valid_label(galaxy) {
         return error(StatusCode::BAD_REQUEST, "bad machine label");
+    }
+    match body.action.as_str() {
+        // The Coordinator of that machine is written to, as a person would: its words are the command.
+        "coordinator-compact" => {
+            if body.confirm != Some(true) {
+                return error(StatusCode::BAD_REQUEST, "compacting needs an explicit confirmation");
+            }
+            return match machines::remote_dispatch(&app.cfg, galaxy, "", "/compact", false, None).await {
+                Ok(out) => Json(json!({"ok": true, "out": clip(out)})).into_response(),
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            };
+        }
+        "suggest-update" => {
+            let repo = body.repo.as_deref().unwrap_or("").trim().to_string();
+            if !valid_repo(&repo) {
+                return error(StatusCode::BAD_REQUEST, "bad universe name");
+            }
+            let about = {
+                let list = app.galaxies.lock().await;
+                list.iter().find(|g| g.label == galaxy).and_then(|g| g.tasks.iter().find(|t| t.repo == repo).map(|t| t.id.clone()))
+            };
+            let folder = {
+                let list = app.galaxies.lock().await;
+                list.iter().find(|g| g.label == galaxy).and_then(|g| g.projects.iter().find(|p| p.name == repo).map(|p| p.folder.clone())).unwrap_or_default()
+            };
+            let behind = body.n.unwrap_or(0);
+            let text = format!("Обнови главную ветку в {folder} из origin (git pull --ff-only): отстаёт на {behind} коммитов");
+            return match machines::remote_dispatch(&app.cfg, galaxy, "", &text, false, about.as_deref()).await {
+                Ok(out) => Json(json!({"ok": true, "out": clip(out)})).into_response(),
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            };
+        }
+        _ => {}
     }
     let id = match task_id(body) {
         Ok(id) => id.to_string(),
