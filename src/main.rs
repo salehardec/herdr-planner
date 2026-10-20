@@ -12,6 +12,7 @@ mod config;
 mod coordinator;
 mod db;
 mod events;
+mod farfiles;
 mod gitlag;
 mod history;
 mod machines;
