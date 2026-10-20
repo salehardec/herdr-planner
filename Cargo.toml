@@ -26,7 +26,7 @@ argon2 = { version = "0.5", features = ["std"] }
 bcrypt = "0.17"
 rand = "0.8"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
-rust-embed = "8.13.0"
+rust-embed = { version = "8.13.0", features = ["interpolate-folder-path"] }
 notify = "8.2.0"
 notify-debouncer-mini = "0.7.0"
 moka = { version = "0.12.16", features = ["sync"] }

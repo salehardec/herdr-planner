@@ -254,7 +254,7 @@ hp_bin() {
 }
 hp_version() {
   h=$(hp_bin) || return 1
-  "$h" version 2>/dev/null | head -n 1 | sed 's/^herdr-projects //'
+  "$h" version 2>/dev/null | head -n 1 | sed 's/^herdr-projects //; s/ (.*//'
 }
 bin_version() { "$bin" --version 2>/dev/null | awk '{print $2}'; }
 sha256_of() {

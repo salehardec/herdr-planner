@@ -52,7 +52,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Frontend build
-        run: scripts/web-build.sh
+        run: sh scripts/web-build.sh
 
       - name: Release build
         run: cargo build --release --locked

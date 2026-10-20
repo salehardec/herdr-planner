@@ -22,22 +22,10 @@ use std::time::{Duration, SystemTime};
 use tokio::process::Command;
 use tokio::time::timeout;
 
-const INDEX: &str = include_str!("../web/index.html");
-const APP_CSS: &str = include_str!("../web/app.css");
-const APP_JS: &str = include_str!("../web/app.js");
-const WORLD_JS: &str = include_str!("../web/world.js");
-const CAMERA_JS: &str = include_str!("../web/camera.js");
-const LAYOUT_JS: &str = include_str!("../web/layout.js");
-const REQUESTS_JS: &str = include_str!("../web/requests.js");
-/// three.js is vendored at a versioned path so the page may cache it for a year.
-const THREE_JS: &str = include_str!("../web/vendor/three.module.js");
-const THREE_CORE_JS: &str = include_str!("../web/vendor/three.core.js");
-const ORBIT_JS: &str = include_str!("../web/vendor/OrbitControls.js");
-const CSS2D_JS: &str = include_str!("../web/vendor/CSS2DRenderer.js");
-const LOGIN: &str = include_str!("../web/login.html");
-const LOGIN_CSS: &str = include_str!("../web/login.css");
-const LOGIN_JS: &str = include_str!("../web/login.js");
-const FAVICON: &str = include_str!("../web/favicon.svg");
+/// The built page (Vite): embedded into the binary; a debug build reads the folder.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "$HERDR_PLANNER_DIST"]
+struct Dist;
 
 pub fn router(app: Shared) -> Router {
     let protected = Router::new()
@@ -67,58 +55,8 @@ pub fn router(app: Shared) -> Router {
         // The Omarchy bar widget is local and has no login cookie; only a
         // non-loopback caller must authenticate for this small summary.
         .route("/api/limits", get(api_limits))
-        .route(
-            "/app.css",
-            get(|| async { asset(APP_CSS, "text/css; charset=utf-8") }),
-        )
-        .route(
-            "/app.js",
-            get(|| async { asset(APP_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/world.js",
-            get(|| async { asset(WORLD_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/camera.js",
-            get(|| async { asset(CAMERA_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/layout.js",
-            get(|| async { asset(LAYOUT_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/requests.js",
-            get(|| async { asset(REQUESTS_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/vendor/0.186.1/three.module.js",
-            get(|| async { asset_cached(THREE_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/vendor/0.186.1/three.core.js",
-            get(|| async { asset_cached(THREE_CORE_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/vendor/0.186.1/OrbitControls.js",
-            get(|| async { asset_cached(ORBIT_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/vendor/0.186.1/CSS2DRenderer.js",
-            get(|| async { asset_cached(CSS2D_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/login.css",
-            get(|| async { asset(LOGIN_CSS, "text/css; charset=utf-8") }),
-        )
-        .route(
-            "/login.js",
-            get(|| async { asset(LOGIN_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/favicon.svg",
-            get(|| async { asset(FAVICON, "image/svg+xml") }),
-        )
+        .route("/assets/{*path}", get(dist_asset))
+        .route("/favicon.svg", get(dist_root_file))
         .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .merge(protected)
         .layer(middleware::from_fn(headers_middleware))
@@ -154,29 +92,6 @@ async fn headers_middleware(req: axum::extract::Request, next: Next) -> Response
     res
 }
 
-fn asset(body: &'static str, mime: &'static str) -> Response {
-    (
-        [(header::CONTENT_TYPE, HeaderValue::from_static(mime))],
-        body,
-    )
-        .into_response()
-}
-
-/// A vendored file whose path carries its version: safe to keep for a year.
-fn asset_cached(body: &'static str, mime: &'static str) -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(mime)),
-            (
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=31536000, immutable"),
-            ),
-        ],
-        body,
-    )
-        .into_response()
-}
-
 fn authed(app: &Shared, headers: &HeaderMap) -> bool {
     if !app.auth.required {
         return true;
@@ -190,7 +105,55 @@ async fn index(State(app): State<Shared>, headers: HeaderMap) -> Response {
     if !authed(&app, &headers) {
         return Redirect::to("/login").into_response();
     }
-    Html(INDEX).into_response()
+    match Dist::get("index.html") {
+        Some(f) => Html(String::from_utf8_lossy(&f.data).into_owned()).into_response(),
+        None => error(StatusCode::NOT_FOUND, "the page is not built"),
+    }
+}
+
+fn mime_of(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "html" => "text/html; charset=utf-8",
+        "json" => "application/json",
+        "woff2" => "font/woff2",
+        "png" => "image/png",
+        "map" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Hashed files under /assets: safe to keep for a year.
+async fn dist_asset(Path(path): Path<String>) -> Response {
+    let full = format!("assets/{path}");
+    match Dist::get(&full) {
+        Some(f) => (
+            [
+                (header::CONTENT_TYPE, HeaderValue::from_static(mime_of(&full))),
+                (
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("public, max-age=31536000, immutable"),
+                ),
+            ],
+            f.data.into_owned(),
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn dist_root_file(req: axum::extract::Request) -> Response {
+    let name = req.uri().path().trim_start_matches('/').to_string();
+    match Dist::get(&name) {
+        Some(f) => (
+            [(header::CONTENT_TYPE, HeaderValue::from_static(mime_of(&name)))],
+            f.data.into_owned(),
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn login_page(State(app): State<Shared>, headers: HeaderMap) -> Response {
@@ -201,7 +164,13 @@ async fn login_page(State(app): State<Shared>, headers: HeaderMap) -> Response {
         let snap = app.snapshot.read().await;
         (theme_css(&snap.theme), snap.theme.mode.clone())
     };
-    let html = LOGIN.replace("__THEME__", &css).replace("__MODE__", &mode);
+    // The theme goes in as a <style> after the bundled stylesheet, so it wins.
+    let page = Dist::get("login.html")
+        .map(|f| String::from_utf8_lossy(&f.data).into_owned())
+        .unwrap_or_default();
+    let html = page
+        .replace("__MODE__", &mode)
+        .replace("</head>", &format!("<style>{css}</style></head>"));
     Html(html).into_response()
 }
 

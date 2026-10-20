@@ -1,14 +1,15 @@
-'use strict';
 /* Posts the login form; the server sets the HttpOnly session cookie. */
-const form = document.getElementById('login');
-const err = document.getElementById('err');
-const go = document.getElementById('go');
+import './login.css';
+
+const form = document.getElementById('login') as HTMLFormElement;
+const err = document.getElementById('err') as HTMLElement;
+const go = document.getElementById('go') as HTMLButtonElement;
 const qs = new URLSearchParams(location.search);
 const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
 
 // Only a path on this site: `//host`, `/\host` and whitespace tricks would
 // otherwise send the browser to another origin.
-function safeNext(raw) {
+function safeNext(raw: string | null): string {
   const next = raw || '/';
   if (!next.startsWith('/') || next.startsWith('//') || /[\\\s]/.test(next)) return '/';
   return next;
@@ -25,8 +26,8 @@ form.addEventListener('submit', async (e) => {
     return;
   }
   go.disabled = true;
-  const user = document.getElementById('user').value;
-  const password = document.getElementById('pass').value;
+  const user = (document.getElementById('user') as HTMLInputElement).value;
+  const password = (document.getElementById('pass') as HTMLInputElement).value;
   try {
     const r = await fetch('/api/login', {
       method: 'POST',
@@ -42,7 +43,7 @@ form.addEventListener('submit', async (e) => {
     }
     location.href = safeNext(qs.get('next'));
   } catch (e2) {
-    err.textContent = 'Сервер не отвечает: ' + e2.message;
+    err.textContent = 'Сервер не отвечает: ' + (e2 as Error).message;
     go.disabled = false;
   }
 });

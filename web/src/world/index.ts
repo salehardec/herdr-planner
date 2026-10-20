@@ -5,7 +5,7 @@
    through this interface only. */
 
 import {
-  ACESFilmicToneMapping, Color, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene,
+  ACESFilmicToneMapping, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene,
   TorusGeometry, Vector3, WebGLRenderer, HalfFloatType, Line, BufferGeometry, LineDashedMaterial,
 } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
@@ -63,7 +63,11 @@ export interface WorldData {
 export type Dest =
   | { kind: 'overview' }
   | { kind: 'entity'; entity: Entity }
-  | { kind: 'far'; galaxy: string };
+  | { kind: 'far'; galaxy: string }
+  | { kind: 'pose'; pose: Pose };
+
+/** A camera pose to fly to: where it looks from and at, and what it follows on arrival. */
+export interface Pose { pos: Vector3; look: Vector3; rig: RigState; follow: string | null; enter: string | null; leave: boolean }
 
 export interface WorldOptions {
   canvas: HTMLCanvasElement;
@@ -256,6 +260,7 @@ export function createWorld(opts: WorldOptions): World {
   let universeItems: Item[] = [];
   let quasarItem: Item = mkItem('quasar', 'quasar', '', 'quasar', QUASAR_R * 1.6, 100);
   let scale = 800;
+  let warpNow = 0;
   const tmp = new Vector3();
   const tmp2 = new Vector3();
   const tmpQ = new Quaternion();
@@ -406,10 +411,11 @@ export function createWorld(opts: WorldOptions): World {
 
   /* ───────── destinations ───────── */
 
-  interface Pose { pos: Vector3; look: Vector3; rig: RigState; follow: string | null; enter: string | null; leave: boolean }
-
   function poseFor(d: Dest, out: Pose): Pose {
     const keepYaw = flight ? rigT.yaw : rigC.yaw;
+    if (d.kind === 'pose') {
+      return d.pose;
+    }
     if (d.kind === 'overview') {
       out.rig = { focus: new Vector3(), yaw: keepYaw, pitch: 0.62, dist: 950 };
       out.follow = null; out.enter = null; out.leave = true;
@@ -419,7 +425,7 @@ export function createWorld(opts: WorldOptions): World {
       out.rig = { focus: p, yaw: Math.atan2(p.x, p.z) + 0.1, pitch: 0.18, dist: 420 };
       out.follow = null; out.enter = null; out.leave = true;
     } else {
-      const e = d.entity;
+      const e = (d as { entity: Entity }).entity;
       const p = entityPos(e) ?? new Vector3();
       const u = universeOfEntity(e);
       const lay = u ? layout.byName.get(u) : null;
@@ -488,9 +494,15 @@ export function createWorld(opts: WorldOptions): World {
     if (mode === 'auto') followKey = null;
     return new Promise<void>((resolve) => {
       flight = { t0: performance.now(), dur: dur * 1000, fromPos: from, fromLook: look0, warp: warpOn, far: isFar, dest: d, resolve, phase: 'accel' };
-      hooks.onFlight('accel', d.kind === 'overview' ? 'overview' : d.kind === 'far' ? { kind: 'galaxy', galaxy: d.galaxy, id: d.galaxy } : d.entity);
+      hooks.onFlight('accel', destTarget(d));
       ensureLoop();
     });
+  }
+
+  function destTarget(d: Dest): Entity | 'overview' | null {
+    if (d.kind === 'entity') return d.entity;
+    if (d.kind === 'far') return { kind: 'galaxy', galaxy: d.galaxy, id: d.galaxy };
+    return d.kind === 'overview' ? 'overview' : null;
   }
 
   function finishFlight(): void {
@@ -509,6 +521,7 @@ export function createWorld(opts: WorldOptions): World {
   }
 
   function setWarp(w: number): void {
+    warpNow = w;
     warp.set(w, time);
     if (opts.warpEl) opts.warpEl.style.opacity = String(Math.min(1, w * 0.9));
   }
@@ -529,7 +542,7 @@ export function createWorld(opts: WorldOptions): World {
     const phase = k < 0.16 ? 'accel' : k < 0.78 ? 'warp' : 'decel';
     if (phase !== f.phase) {
       f.phase = phase;
-      hooks.onFlight(phase as 'accel' | 'warp' | 'decel', f.dest.kind === 'overview' ? 'overview' : f.dest.kind === 'far' ? { kind: 'galaxy', galaxy: f.dest.galaxy, id: f.dest.galaxy } : f.dest.entity);
+      hooks.onFlight(phase as 'accel' | 'warp' | 'decel', destTarget(f.dest));
     }
     if (k >= 1) finishFlight();
   }
@@ -621,7 +634,7 @@ export function createWorld(opts: WorldOptions): World {
     camera.updateMatrixWorld(true);
     const speed01 = mode === 'manual' ? clamp(shipS.vel.length() / Math.max(1, shipS.cruise * 2.4), 0, 1) : flight ? 0.8 : 0.08;
     ship.update(dt, speed01, mode === 'manual' ? shipS.roll : 0, simple);
-    warp.set(flight && flight.warp ? Number((warp as unknown as { lines: { visible: boolean } }).lines.visible ? 1 : 0) * 0 + currentWarp() : 0, time);
+    warp.set(warpNow, time);
     nebulae.update(time, dt, scale, camera.position);
     bodies.update(time, camera.position, scale, focusUniverse, fxGroup);
     quasar.update(time, camera.position);
@@ -642,9 +655,6 @@ export function createWorld(opts: WorldOptions): World {
     if (mode === 'manual' && !flight) updateAim(dt, w, h);
     drawLabels(w, h);
   }
-
-  let warpNow = 0;
-  function currentWarp(): number { return warpNow; }
 
   function stepRig(dt: number): void {
     if (followKey) {
@@ -1067,9 +1077,6 @@ export function createWorld(opts: WorldOptions): World {
   backdrop.build(1, pal, simple);
   resize();
   ensureLoop();
-  // Keep the warp value for the tunnel in step with the flight.
-  const origSetWarp = setWarp;
-  void origSetWarp;
 
   const world: World = {
     webgl: true,
@@ -1107,21 +1114,7 @@ export function createWorld(opts: WorldOptions): World {
       const look = s.mode === 'manual' ? pos.clone().add(forwardOf(s.ship.yaw, s.ship.pitch).multiplyScalar(80)) : rig.focus.clone();
       const pose: Pose = { pos, look, rig, follow: s.follow, enter: null, leave: false };
       if (o?.instant || simple || document.hidden) { snapTo(pose); requestRender(); return Promise.resolve(); }
-      // A flight to a fixed pose: reuse the flight machinery with a pseudo destination.
-      if (flight) finishFlight();
-      const from = camera.position.clone();
-      const look0 = lookPoint();
-      return new Promise<void>((resolve) => {
-        const target = pose;
-        flight = {
-          t0: performance.now(), dur: 900, fromPos: from, fromLook: look0, warp: from.distanceTo(pos) > 200, far: false,
-          dest: { kind: 'overview' }, resolve: () => { snapTo(target); resolve(); }, phase: 'accel',
-        };
-        const live = (): Pose => target;
-        void live;
-        fixedPose = target;
-        ensureLoop();
-      });
+      return flyTo({ kind: 'pose', pose });
     },
     entityAt(x, y, kinds) {
       const it = pickAt(x, y, kinds);
@@ -1166,13 +1159,7 @@ export function createWorld(opts: WorldOptions): World {
     get locked() { return locked; },
     get flying() { return !!flight; },
   };
-  void MathUtils; void Euler;
 
-  // A pose given directly (restoreCamera) replaces the destination of the running flight.
-  let fixedPose: Pose | null = null;
-  const baseLive = livePose;
-  void baseLive;
-  Object.defineProperty(world, '_fixed', { get: () => fixedPose });
   return world;
 }
 

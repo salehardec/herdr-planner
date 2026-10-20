@@ -24,7 +24,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Frontend build
-        run: scripts/web-build.sh
+        run: sh scripts/web-build.sh
 
       - name: Frontend unit tests (vitest)
         run: |
@@ -44,4 +44,4 @@ jobs:
           echo "CHROMIUM=$path" >> "$GITHUB_ENV"
 
       - name: Checks (installer, launcher, page in headless Chromium)
-        run: scripts/run-checks.sh
+        run: sh scripts/run-checks.sh
