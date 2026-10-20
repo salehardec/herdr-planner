@@ -166,7 +166,12 @@ pub fn repos(data_dir: &Path) -> Vec<RepoInfo> {
     // Current files keep the map under `had`; older ones are the map itself.
     let had = keys_file
         .as_ref()
-        .and_then(|v| v.get("had").and_then(Value::as_object).cloned().or_else(|| v.as_object().cloned()))
+        .and_then(|v| {
+            v.get("had")
+                .and_then(Value::as_object)
+                .cloned()
+                .or_else(|| v.as_object().cloned())
+        })
         .unwrap_or_default();
 
     let mut names: Vec<String> = folders.keys().cloned().collect();
@@ -243,7 +248,10 @@ mod tests {
         let dir = data_with(&[("tasks/herdr-planner/2/task.json", TASK)]);
         let t = read_task(dir.path(), "herdr-planner", 2).unwrap();
         assert_eq!(t.created_ms, 1_792_389_651_900);
-        assert_eq!(t.description, "Сделать макеты трёх экранов; см. ветку work/2.");
+        assert_eq!(
+            t.description,
+            "Сделать макеты трёх экранов; см. ветку work/2."
+        );
         assert_eq!(t.app, "omp");
         assert_eq!(t.worker_agent, "omp/deepseek/deepseek-v4-flash");
         assert_eq!(t.model, "", "a null model is empty");
@@ -310,7 +318,10 @@ mod tests {
     #[test]
     fn repos_join_names_folders_and_keys() {
         let dir = data_with(&[
-            ("repos.json", r#"{"apicatalog":"/src/APICatalog","herdr-planner":"/src/hp"}"#),
+            (
+                "repos.json",
+                r#"{"apicatalog":"/src/APICatalog","herdr-planner":"/src/hp"}"#,
+            ),
             (
                 "repo-keys.json",
                 r#"{"upgraded":true,"had":{"APC":"apicatalog","PLN":"herdr-planner","CHT":"chat"}}"#,
@@ -333,6 +344,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "reads the real board data; run by hand"]
     fn real_machine_board_reads_without_panic() {
         // Run by hand: `cargo test real_machine -- --ignored --nocapture`.
         let data = crate::config::home().join(".herdr-projects/data");
