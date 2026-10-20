@@ -277,6 +277,74 @@ fn turns_of(path: &Path) -> Vec<Turn> {
     turns
 }
 
+/// How full the Coordinator's context is: the tokens of its last turn.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ContextUse {
+    pub used: u64,
+    pub model: String,
+}
+
+/// The Coordinator's program (`claude`, `omp`, …) from its state; `""` when unknown.
+pub fn coordinator_program(cfg: &AppConfig) -> String {
+    std::fs::read_to_string(cfg.data_dir.join("coordinator/default/state.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.pointer("/run/kind").and_then(Value::as_str).map(String::from))
+        .unwrap_or_default()
+}
+
+/// The folder with the Coordinator's transcripts (for the file watcher).
+pub fn transcript_dir(cfg: &AppConfig) -> PathBuf {
+    let cwd = cfg.data_dir.join("coordinator/default/chat");
+    let cwd = std::fs::canonicalize(&cwd).unwrap_or(cwd);
+    claude_home().join("projects").join(project_folder(&cwd))
+}
+
+/// The last assistant turn's token count and model, read from the tail of the
+/// newest transcript. `None` when there is no Claude transcript or no usage in it.
+pub fn coordinator_context(cfg: &AppConfig) -> Option<ContextUse> {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = transcripts(cfg).pop()?;
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let take = len.min(512 * 1024);
+    f.seek(SeekFrom::Start(len - take)).ok()?;
+    let mut buf = Vec::with_capacity(take as usize);
+    f.take(take).read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    for line in text.lines().rev() {
+        if !line.contains("\"usage\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("type").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
+        let msg = v.get("message")?;
+        let u = msg.get("usage")?;
+        let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+        let used = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+        if used == 0 {
+            continue;
+        }
+        let model = msg.get("model").and_then(Value::as_str).unwrap_or("").to_string();
+        return Some(ContextUse { used, model });
+    }
+    None
+}
+
+/// The model's context window: 1M when the turn already used more than 200k or the
+/// name says `1m`, otherwise 200k. The transcript does not carry the window itself.
+pub fn context_window(used: u64, model: &str) -> u64 {
+    if used > 200_000 || model.to_lowercase().contains("1m") {
+        1_000_000
+    } else {
+        200_000
+    }
+}
+
 /// A page of the conversation: the `limit` turns before turn `before` (the end
 /// when `None`), oldest first.
 pub fn page(cfg: &AppConfig, before: Option<usize>, limit: usize) -> Page {
@@ -335,6 +403,18 @@ pub fn sync_index(db: &Db, cfg: &AppConfig) -> usize {
 /// [`sync_index`] first for the index to show the latest turns.
 pub fn search(db: &Db, q: &str, limit: usize) -> Vec<ChatHit> {
     db.chat_search(q, limit)
+}
+
+#[cfg(test)]
+mod context_tests {
+    use super::*;
+
+    #[test]
+    fn the_window_follows_the_use() {
+        assert_eq!(context_window(50_000, "claude-opus-5-5"), 200_000);
+        assert_eq!(context_window(260_000, "claude-opus-5-5"), 1_000_000);
+        assert_eq!(context_window(10, "claude-opus-5-5[1m]"), 1_000_000);
+    }
 }
 
 #[cfg(test)]

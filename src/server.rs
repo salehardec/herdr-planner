@@ -1,6 +1,7 @@
 //! HTTP: the page, the JSON API, login and the board commands behind it.
 
-use crate::app::{self, details, refresh, run_board, save_todo, Shared, TodoItem};
+use crate::api;
+use crate::app::{self, details, refresh, run_board, Shared};
 use crate::attachments;
 use crate::auth::{self, cookie_value, peer_ip, LoginError, COOKIE};
 use crate::board::{self, Status};
@@ -42,6 +43,14 @@ pub fn router(app: Shared) -> Router {
         )
         .route("/api/attachments/{id}", get(api_attachment))
         .route("/api/refresh", post(api_refresh))
+        .route("/api/events", get(api::events))
+        .route("/api/search", get(api::search_api))
+        .route("/api/models", get(api::models_api))
+        .route("/api/translate", post(api::translate_api))
+        .route("/api/subagent", get(api::subagent_api))
+        .route("/api/task/closing", get(api::closing_api))
+        .route("/api/galaxy/ask", post(api::galaxy_ask))
+        .route("/api/galaxy/add", post(api::galaxy_add))
         .route("/api/logout", post(api_logout))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),
@@ -206,7 +215,7 @@ fn client_ip(addr: SocketAddr, headers: &HeaderMap) -> IpAddr {
 /// A file action may open a terminal only for someone sitting at this machine.
 /// Behind a same-host TLS proxy the peer is loopback for everyone, so the
 /// forwarded address decides instead.
-fn client_is_local(addr: SocketAddr, headers: &HeaderMap) -> bool {
+pub(crate) fn client_is_local(addr: SocketAddr, headers: &HeaderMap) -> bool {
     let peer = peer_ip(addr);
     if !peer.is_loopback() {
         return false;
@@ -500,12 +509,23 @@ struct HistoryQuery {
     /// Turns older than this one (`n` of the oldest the page has); the newest when absent.
     before: Option<usize>,
     limit: Option<usize>,
+    /// Words to look for in the whole conversation instead of paging.
+    q: Option<String>,
 }
 
 /// The Coordinator's past questions and answers, read from its transcript.
 async fn api_chat_history(State(app): State<Shared>, Query(q): Query<HistoryQuery>) -> Response {
     let cfg = app.cfg.clone();
     let limit = q.limit.unwrap_or(3);
+    if let Some(text) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        let db = app.db.clone();
+        let text = text.to_string();
+        let limit = limit.clamp(1, 50);
+        return match tokio::task::spawn_blocking(move || history::search(&db, &text, limit)).await {
+            Ok(hits) => Json(json!({"ok": true, "hits": hits})).into_response(),
+            Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        };
+    }
     match tokio::task::spawn_blocking(move || history::page(&cfg, q.before, limit)).await {
         Ok(page) => Json(json!({
             "ok": true,
@@ -523,6 +543,9 @@ async fn api_chat_history(State(app): State<Shared>, Query(q): Query<HistoryQuer
 struct ChatBody {
     #[serde(default)]
     text: String,
+    /// The machine whose Coordinator is written to; absent or empty: this one.
+    #[serde(default)]
+    galaxy: Option<String>,
     #[serde(default)]
     attachments: Vec<AttachmentRef>,
 }
@@ -577,6 +600,24 @@ async fn api_chat(
     }
     if text.chars().count() > 4000 {
         return error(StatusCode::BAD_REQUEST, "message is too long");
+    }
+    if let Some(g) = body.galaxy.as_deref().filter(|g| !g.is_empty()) {
+        if !crate::machines::valid_label(g) {
+            return error(StatusCode::BAD_REQUEST, "bad machine label");
+        }
+        if !body.attachments.is_empty() {
+            return error(StatusCode::BAD_REQUEST, "картинки в далёкую галактику не передаются");
+        }
+        if text.is_empty() {
+            return error(StatusCode::BAD_REQUEST, "empty message");
+        }
+        return match crate::machines::remote_dispatch(&app.cfg, g, "", text, false, None).await {
+            Ok(out) => {
+                let _ = api::ask_galaxy(&app, g).await;
+                Json(json!({"ok": true, "out": clip(out)})).into_response()
+            }
+            Err(e) => error(StatusCode::BAD_GATEWAY, e),
+        };
     }
 
     let dir = app.cfg.attachments_dir();
@@ -641,7 +682,7 @@ async fn api_chat(
     }
     let chat = app.chat.lock().await.clone();
     // Persist right away; the next refresh also does it.
-    app::save_chat(&app.cfg, &chat);
+    app::save_chat(&app, &chat);
     let app2 = app.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(900)).await;
@@ -764,6 +805,24 @@ struct ActionBody {
     target: Option<String>,
     /// `reviewer` asks for `<agent>-r`; the worker is the default.
     role: Option<String>,
+    /// The machine the action is for; empty or absent means this one.
+    galaxy: Option<String>,
+    /// The worker agent for a new task: `claude/claude-sonnet-5-5`.
+    agent: Option<String>,
+    /// The order of the God's list.
+    ids: Option<Vec<String>>,
+    /// To whom a list item is addressed: empty, `quasar` or a task id.
+    to: Option<String>,
+}
+
+/// `claude/claude-sonnet-5-5`, `omp/deepseek/deepseek-v4-flash`: what `--worker.agent` takes.
+pub(crate) fn valid_agent(a: &str) -> bool {
+    !a.is_empty()
+        && a.len() <= 120
+        && a.split('/').count() >= 2
+        && a.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && a.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '-'))
+        && !a.contains("..")
 }
 
 async fn api_action(
@@ -783,6 +842,10 @@ async fn api_action(
         if let Err(e) = task_id(&body) {
             return error(StatusCode::BAD_REQUEST, e);
         }
+    }
+    if let Some(galaxy) = body.galaxy.as_deref().filter(|g| !g.is_empty()) {
+        let _guard = app.action_lock.lock().await;
+        return remote_action(&app, galaxy, &body).await;
     }
     let _guard = app.action_lock.lock().await;
     let result = match body.action.as_str() {
@@ -854,18 +917,14 @@ async fn api_action(
                 Ok(t) => t,
                 Err(e) => return error(StatusCode::BAD_REQUEST, e),
             };
-            let mut snap = app.snapshot.write().await;
-            let id = format!("t{}-{}", now_ms(), snap.todo.len() + 1);
-            snap.todo.push(TodoItem {
-                id,
-                text,
-                at: now_ms(),
-                to: String::new(),
-            });
-            let todo = snap.todo.clone();
-            drop(snap);
-            save_todo(&app.cfg, &todo);
-            return Json(json!({"ok": true, "todo": todo})).into_response();
+            let db = app.db.clone();
+            let item = tokio::task::spawn_blocking(move || db.todo_add(&text, now_ms()))
+                .await
+                .unwrap_or_default();
+            if item.id.is_empty() {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, "the list could not be saved");
+            }
+            return todo_reply(&app).await;
         }
         "todo-update" => {
             let id = body.id.as_deref().unwrap_or("");
@@ -876,31 +935,68 @@ async fn api_action(
                 Ok(t) => t,
                 Err(e) => return error(StatusCode::BAD_REQUEST, e),
             };
-            let mut snap = app.snapshot.write().await;
-            let Some(item) = snap.todo.iter_mut().find(|x| x.id == id) else {
+            if !app.db.todo_update(id, &text) {
                 return error(StatusCode::NOT_FOUND, "no such todo item");
-            };
-            item.text = text;
-            let todo = snap.todo.clone();
-            drop(snap);
-            save_todo(&app.cfg, &todo);
-            return Json(json!({"ok": true, "todo": todo})).into_response();
+            }
+            return todo_reply(&app).await;
         }
         "todo-remove" => {
             let id = body.id.as_deref().unwrap_or("");
             if !valid_todo_id(id) {
                 return error(StatusCode::BAD_REQUEST, "bad todo id");
             }
-            let mut snap = app.snapshot.write().await;
-            let before = snap.todo.len();
-            snap.todo.retain(|x| x.id != id);
-            if snap.todo.len() == before {
+            if !app.db.todo_remove(id) {
                 return error(StatusCode::NOT_FOUND, "no such todo item");
             }
-            let todo = snap.todo.clone();
-            drop(snap);
-            save_todo(&app.cfg, &todo);
-            return Json(json!({"ok": true, "todo": todo})).into_response();
+            return todo_reply(&app).await;
+        }
+        "todo-reorder" => {
+            let ids = body.ids.clone().unwrap_or_default();
+            if ids.len() > 500 || ids.iter().any(|i| !valid_todo_id(i)) {
+                return error(StatusCode::BAD_REQUEST, "bad order");
+            }
+            app.db.todo_reorder(&ids);
+            return todo_reply(&app).await;
+        }
+        "todo-assign" => {
+            let id = body.id.as_deref().unwrap_or("");
+            let to = body.to.as_deref().unwrap_or("");
+            if !valid_todo_id(id) || !(to.is_empty() || to == "quasar" || (board::valid_id(to) && to.contains('/'))) {
+                return error(StatusCode::BAD_REQUEST, "bad addressee");
+            }
+            if !app.db.todo_assign(id, to) {
+                return error(StatusCode::NOT_FOUND, "no such todo item");
+            }
+            return todo_reply(&app).await;
+        }
+        "todo-send" => {
+            // The item goes to its addressee as a message and leaves the list.
+            let id = body.id.as_deref().unwrap_or("");
+            if !valid_todo_id(id) {
+                return error(StatusCode::BAD_REQUEST, "bad todo id");
+            }
+            let Some(item) = app.db.todo_list().into_iter().find(|x| x.id == id) else {
+                return error(StatusCode::NOT_FOUND, "no such todo item");
+            };
+            let text = match todo_text(&item.text) {
+                Ok(t) => t,
+                Err(e) => return error(StatusCode::BAD_REQUEST, e),
+            };
+            let sent = if item.to == "quasar" {
+                run_board(&app.cfg, &["coordinator", "tell", "--", &text], Duration::from_secs(30)).await
+            } else if board::valid_id(&item.to) && item.to.contains('/') {
+                run_board(&app.cfg, &["tell", &item.to, "--", &text], Duration::from_secs(60)).await
+            } else {
+                return error(StatusCode::BAD_REQUEST, "у дела нет адресата");
+            };
+            return match sent {
+                Ok(_) => {
+                    app.db.todo_remove(id);
+                    refresh(&app).await;
+                    todo_reply(&app).await
+                }
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            };
         }
         "todo-create" => {
             let id = body.id.as_deref().unwrap_or("");
@@ -911,47 +1007,57 @@ async fn api_action(
             if !valid_repo(&repo) {
                 return error(StatusCode::BAD_REQUEST, "bad universe name");
             }
-            let (item, known) = {
+            let agent = body.agent.as_deref().map(str::trim).filter(|a| !a.is_empty());
+            if let Some(a) = agent {
+                if !valid_agent(a) {
+                    return error(StatusCode::BAD_REQUEST, "bad agent/model");
+                }
+            }
+            let known = {
                 let snap = app.snapshot.read().await;
-                (
-                    snap.todo.iter().find(|x| x.id == id).cloned(),
-                    snap.projects.iter().any(|p| p.name == repo),
-                )
+                snap.projects.iter().any(|p| p.name == repo)
             };
-            let Some(item) = item else {
+            let Some(item) = app.db.todo_list().into_iter().find(|x| x.id == id) else {
                 return error(StatusCode::NOT_FOUND, "no such todo item");
             };
             if !known {
-                return error(
-                    StatusCode::BAD_REQUEST,
-                    format!("нет такой вселенной: {repo}"),
-                );
+                return error(StatusCode::BAD_REQUEST, format!("нет такой вселенной: {repo}"));
             }
             let title = match todo_text(&item.text) {
                 Ok(t) => t,
                 Err(e) => return error(StatusCode::BAD_REQUEST, e),
             };
-            match run_board(
-                &app.cfg,
-                &["add", title.as_str(), "--repo", repo.as_str()],
-                Duration::from_secs(60),
-            )
-            .await
-            {
-                Ok(out) => {
-                    let todo = {
-                        let mut snap = app.snapshot.write().await;
-                        snap.todo.retain(|x| x.id != id);
-                        let todo = snap.todo.clone();
-                        todo
-                    };
-                    save_todo(&app.cfg, &todo);
-                    refresh(&app).await;
-                    return Json(json!({"ok": true, "out": clip(out), "todo": todo, "repo": repo}))
-                        .into_response();
-                }
-                Err(e) => return error(StatusCode::BAD_GATEWAY, e),
+            let mut args: Vec<&str> = vec!["add", title.as_str(), "--repo", repo.as_str()];
+            if let Some(a) = agent {
+                args.push("--worker.agent");
+                args.push(a);
             }
+            return match run_board(&app.cfg, &args, Duration::from_secs(60)).await {
+                Ok(out) => {
+                    app.db.todo_remove(id);
+                    refresh(&app).await;
+                    let mut reply = todo_json(&app).await;
+                    reply["repo"] = json!(repo);
+                    reply["out"] = json!(clip(out));
+                    Json(reply).into_response()
+                }
+                Err(e) => error(StatusCode::BAD_GATEWAY, e),
+            };
+        }
+        "coordinator-compact" => {
+            if body.confirm != Some(true) {
+                return error(StatusCode::BAD_REQUEST, "compacting needs an explicit confirmation");
+            }
+            if !app.snapshot.read().await.coordinator.can_compact {
+                return error(StatusCode::CONFLICT, "Координатор сейчас отвечает или это не Claude: сжать нельзя");
+            }
+            run_board(&app.cfg, &["coordinator", "tell", "--", "/compact"], Duration::from_secs(30)).await
+        }
+        "coordinator-new" => {
+            if body.confirm != Some(true) {
+                return error(StatusCode::BAD_REQUEST, "a new Coordinator needs an explicit confirmation");
+            }
+            run_board(&app.cfg, &["coordinator", "new"], Duration::from_secs(60)).await
         }
         "keys" => {
             let target = body.target.as_deref().unwrap_or("coordinator");
@@ -1005,6 +1111,79 @@ async fn api_action(
     match result {
         Ok(out) => {
             refresh(&app).await;
+            Json(json!({"ok": true, "out": clip(out)})).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+async fn todo_json(app: &Shared) -> serde_json::Value {
+    let todo = app.db.todo_list();
+    app.snapshot.write().await.todo = todo.clone();
+    json!({"ok": true, "todo": todo})
+}
+
+async fn todo_reply(app: &Shared) -> Response {
+    let reply = todo_json(app).await;
+    app::publish(app).await;
+    Json(reply).into_response()
+}
+
+/// An action on a task of another machine: the board's own `remote do` over SSH, and `after` in its shell.
+/// Everything that needs this machine's herdr (screens, keys, files) is refused honestly.
+async fn remote_action(app: &Shared, galaxy: &str, body: &ActionBody) -> Response {
+    use crate::machines;
+    if !machines::valid_label(galaxy) {
+        return error(StatusCode::BAD_REQUEST, "bad machine label");
+    }
+    let id = match task_id(body) {
+        Ok(id) => id.to_string(),
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
+    let result: Result<String, String> = match body.action.as_str() {
+        "approve" | "anyway" => {
+            if body.confirm != Some(true) {
+                return error(StatusCode::BAD_REQUEST, "approval needs an explicit confirmation");
+            }
+            machines::remote_do(&app.cfg, galaxy, &json!({"id": id, "action": "approve", "anyway": body.action == "anyway"})).await
+        }
+        "tell" => {
+            let text = body.text.as_deref().unwrap_or("").trim().to_string();
+            if text.is_empty() {
+                return error(StatusCode::BAD_REQUEST, "empty message");
+            }
+            machines::remote_do(&app.cfg, galaxy, &json!({"id": id, "action": "tell", "text": text})).await
+        }
+        "pick" => {
+            let letter = body.letter.as_deref().unwrap_or("");
+            if !board::valid_letter(letter) {
+                return error(StatusCode::BAD_REQUEST, "bad attempt letter");
+            }
+            machines::remote_do(&app.cfg, galaxy, &json!({"id": id, "action": "pick", "letter": letter})).await
+        }
+        "retry" | "review" | "stop" | "fix" | "finish" | "archive" | "restore" => {
+            machines::remote_do(&app.cfg, galaxy, &json!({"id": id, "action": body.action})).await
+        }
+        "delegate" => machines::remote_do(&app.cfg, galaxy, &json!({"id": id, "action": "delegate", "now": true})).await,
+        "after" => {
+            let Some(refs) = body.after.clone() else {
+                return error(StatusCode::BAD_REQUEST, "after needs the list of tasks; an empty list clears the wait");
+            };
+            if let Some(bad) = refs.iter().find(|r| !board::valid_ref(r)) {
+                return error(StatusCode::BAD_REQUEST, format!("bad task reference: {bad}"));
+            }
+            machines::remote_after(&app.cfg, galaxy, &id, &refs).await.map(|tags| tags.join(", "))
+        }
+        other => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!("«{other}» в далёкой галактике недоступно: экран агента, клавиши и файлы живут на той машине"),
+            )
+        }
+    };
+    match result {
+        Ok(out) => {
+            let _ = api::ask_galaxy(app, galaxy).await;
             Json(json!({"ok": true, "out": clip(out)})).into_response()
         }
         Err(e) => error(StatusCode::BAD_GATEWAY, e),
@@ -1103,7 +1282,7 @@ async fn yazi(app: &Shared, body: &ActionBody, local: bool) -> Response {
 /// A cheap same-origin check for JSON POSTs: a browser's `Origin` must end in the
 /// `Host` it is talking to. Requests without `Origin` (curl, tests) are allowed;
 /// SameSite=Strict still keeps other sites from sending the session cookie.
-fn same_origin(headers: &HeaderMap) -> bool {
+pub(crate) fn same_origin(headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
         return true;
     };
@@ -1113,11 +1292,11 @@ fn same_origin(headers: &HeaderMap) -> bool {
     origin.ends_with(&format!("://{host}")) || origin.ends_with(&format!("://{host}/"))
 }
 
-fn error(status: StatusCode, message: impl Into<String>) -> Response {
+pub(crate) fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({"error": message.into()}))).into_response()
 }
 
-fn clip(s: String) -> String {
+pub(crate) fn clip(s: String) -> String {
     const MAX: usize = 4000;
     if s.chars().count() <= MAX {
         return s;
