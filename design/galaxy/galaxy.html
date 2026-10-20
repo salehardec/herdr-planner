@@ -48,7 +48,7 @@ button{cursor:pointer}
 kbd{display:inline-block;min-width:1.7em;padding:0 .35em;border:1px solid var(--pl-line);border-bottom-width:2px;border-radius:4px;background:var(--pl-tile);text-align:center;font-size:11px}
 
 #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block}
-.panel{position:fixed;background:var(--pl-panel);border:1px solid var(--pl-line);border-radius:var(--pl-r);backdrop-filter:blur(6px)}
+.panel{position:fixed;z-index:10;background:var(--pl-panel);border:1px solid var(--pl-line);border-radius:var(--pl-r);backdrop-filter:blur(6px)}
 body.simple .panel{backdrop-filter:none;background:var(--pl-panel-solid)}
 .btn{border:1px solid var(--pl-line);background:var(--pl-tile);border-radius:5px;padding:4px 10px;min-height:28px}
 .btn:hover{background:var(--pl-raised)}
@@ -59,9 +59,9 @@ body.simple .panel{backdrop-filter:none;background:var(--pl-panel-solid)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--s,var(--c-muted));vertical-align:middle}
 
 /* ── верх: крошки · поиск · режим ── */
-#top{position:fixed;top:0;left:0;right:0;height:52px;display:grid;grid-template-columns:1fr minmax(320px,560px) 1fr;align-items:center;gap:12px;padding:0 14px;pointer-events:none;z-index:20}
+#top{position:fixed;top:0;left:0;right:0;height:52px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,560px) minmax(0,1fr);align-items:center;gap:12px;padding:0 14px;pointer-events:none;z-index:20}
 #top>*{pointer-events:auto}
-#crumbs{display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap;overflow:hidden}
+#crumbs{min-width:0;display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap;overflow:hidden}
 #crumbs button{background:none;border:0;padding:2px 4px;border-radius:4px;color:var(--pl-dim)}
 #crumbs button:last-child{color:var(--pl-title)}
 #crumbs button:hover{background:var(--pl-hover)}
@@ -120,9 +120,9 @@ table.lag td,table.lag th{padding:3px 4px;border-bottom:1px solid var(--pl-line)
 .moonl:hover{background:var(--pl-hover)}
 
 /* ── чат ── */
-#chat{left:50%;bottom:62px;transform:translateX(-50%);width:min(76ch,calc(100vw - 760px));min-width:460px;max-height:38vh;display:flex;flex-direction:column;font-size:15px;transition:transform var(--m-med) var(--m-ease),opacity var(--m-med)}
+#chat{left:50%;bottom:62px;transform:translateX(-50%);width:min(76ch,calc(100vw - 800px));min-width:460px;max-height:38vh;display:flex;flex-direction:column;font-size:15px;transition:transform var(--m-med) var(--m-ease),opacity var(--m-med)}
 #chat.off{transform:translate(-50%,40px);opacity:0;pointer-events:none}
-#chat.left{left:354px;transform:none;width:calc(100vw - 760px);min-width:420px}
+#chat.left{left:354px;transform:none;width:calc(100vw - 760px - 20px);min-width:420px}
 #chat header{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--pl-line);font-size:12px}
 #chat header b{color:var(--pl-title);font-weight:600}
 #chat-q{flex:1;height:26px;border:1px solid var(--pl-line);border-radius:13px;background:var(--pl-tile);padding:0 10px;font-size:12px;outline:none}
@@ -172,7 +172,7 @@ table.lag td,table.lag th{padding:3px 4px;border-bottom:1px solid var(--pl-line)
 #kbar{position:fixed;left:12px;bottom:12px;display:flex;gap:6px;z-index:15}
 
 /* ── подсказки управления ── */
-#hint{left:12px;bottom:56px;width:330px;padding:10px 12px;font-size:12px;z-index:9}
+#hint{left:354px;bottom:62px;width:330px;padding:10px 12px;font-size:12px;z-index:9}
 #hint h5{margin:0 0 6px;font-size:12px;color:var(--pl-title);font-weight:600}
 #hint .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center}
 #hint .x{position:absolute;top:6px;right:8px;background:none;border:0;color:var(--pl-dim)}
@@ -310,10 +310,10 @@ const STAGES=[['queue','Очередь',['queued']],['work','План и раб�
 const T0=new Date(2026,9,20);
 const day=d=>{const x=new Date(T0);x.setDate(x.getDate()-d);return x};
 const PROJECTS=[
- {id:'alpha',key:'ALP',color:'blue',angle:.3,lag:{behind:2,ahead:0}},
- {id:'herdr-planner',key:'PLN',color:'accent',angle:1.55,lag:null,bridge:'vm-a'},
- {id:'portal-web',key:'PRT',color:'magenta',angle:2.8,lag:{behind:0,ahead:0}},
- {id:'beta',key:'BET',color:'green',angle:4.1,lag:null},
+ {id:'alpha',key:'ALP',color:'blue',angle:1.55,lag:{behind:2,ahead:0}},
+ {id:'herdr-planner',key:'PLN',color:'accent',angle:4.4,lag:{behind:3,ahead:0},bridge:'vm-a'},
+ {id:'portal-web',key:'PRT',color:'magenta',angle:2.35,lag:{behind:0,ahead:0}},
+ {id:'beta',key:'BET',color:'green',angle:.3,lag:null},
  {id:'docs',key:'DOC',color:'cyan',angle:5.25,quiet:true,lag:null},
 ];
 const T=(p,n,title,st,d,extra={})=>({id:`${p}/${n}`,repo:p,tag:`${PROJECTS.find(x=>x.id===p).key}-${n}`,title,st,created:day(d),agent:'claude/sonnet-5.5',...extra});
@@ -339,16 +339,28 @@ const TASKS=[
 const QUASAR={subs:[{id:'q1',role:'Explore',title:'Где живёт поиск по доске',doing:'Grep «search_fts»',min:3,state:'running',kind:'claude'}]};
 const GALAXIES=[
  {id:'salehost',label:'salehost',here:true},
- {id:'vm-a',label:'vm-a',target:'deploy@10.0.0.12',ok:true,tasks:136,wait:2,version:'1.2.4',angle:2.2},
- {id:'vm-b',label:'vm-b',target:'me@vm-b.lan',ok:false,why:'herdr-projects is not found there',detail:'Поставь herdr-projects в login-shell PATH на vm-b, затем «Повторить».',angle:4.6},
+ {id:'vm-a',label:'vm-a',target:'deploy@10.0.0.12',ok:true,tasks:136,wait:2,version:'1.2.4',angle:4.55},
+ {id:'vm-b',label:'vm-b',target:'me@vm-b.lan',ok:false,why:'herdr-projects is not found there',detail:'Поставь herdr-projects в login-shell PATH на vm-b, затем «Повторить».',angle:5.35},
 ];
-const FAR_PROJECTS=[{id:'herdr-planner',key:'PLN',color:'accent',angle:.8,lag:{behind:0,ahead:3}},{id:'infra',key:'INF',color:'green',angle:3.0},{id:'site',key:'SIT',color:'cyan',angle:5}];
-let CHAT=[
+const FAR_PROJECTS=[{id:'herdr-planner',key:'PLN',color:'accent',angle:.8,lag:{behind:0,ahead:3}},{id:'infra',key:'INF',color:'green',angle:3.0,lag:null},{id:'site',key:'SIT',color:'cyan',angle:5,lag:null}];
+const FT=(p,n,title,st,d,extra={})=>({id:`vm-a~${p}/${n}`,g:'vm-a',repo:p,tag:`${FAR_PROJECTS.find(x=>x.id===p).key}-${n}`,title,st,created:day(d),agent:'claude/sonnet-5.5',...extra});
+const FTASKS=[
+ FT('infra',4,'Перезапуск nginx на проде','waiting',0,{ask:{q:'Перезапустить nginx на проде сейчас?',opts:['Да','Ночью','Нет']}}),
+ FT('infra',3,'Ротация логов','working',0,{agent:'omp/kimi-k2'}),
+ FT('infra',2,'Мониторинг диска','done',3),
+ FT('site',7,'Новая главная страница','ready',0,{ask:{q:'Ревью прошло: одобрить SIT-7?',opts:['Одобрить','Вернуть']}}),
+ FT('site',6,'Карта сайта','queued',1,{after:['vm-a~site/7']}),
+ FT('herdr-planner',12,'Сборка под aarch64','working',0,{agent:'codex/gpt-5.5'}),
+];
+const gTasks=()=>S.galaxy==='vm-a'?FTASKS:TASKS;
+const projOf=t=>(t.g==='vm-a'?FAR_PROJECTS:PROJECTS).find(p=>p.id===t.repo);
+const CHAT=[
  ['q','Что сейчас ждёт меня?','14:02'],['a','Три вещи: ALP-16 спрашивает про удаление 6 веток; PRT-16 готов к одобрению (PR #41); PRT-12 упал — нет cargo на машине.','14:02'],
  ['q','Заведи задачу на экспорт заявок с фильтром по датам','14:10'],['a','Завёл PRT-16 «Экспорт заявок: фильтр по датам», агент codex/gpt-5.5. Поставил after PRT-13 — тот же модуль.','14:11'],
  ['q','Как дела у плана Галактики?','14:31'],['a','PLN-9 на версии 3: ревьюер принял, ждут макеты (PLN-10). Субагент Explore читает world.js.','14:31'],
  ['q','Покажи, что делает vm-a','14:40'],['a','vm-a на связи, 136 задач, 2 ждут тебя. Клон herdr-planner там впереди на 3 коммита — здесь main отстаёт.','14:40'],
 ];
+const CHATS={salehost:CHAT,'vm-a':[['a','vm-a: INF-4 ждёт тебя — подтвердить перезапуск nginx на проде.','13:20'],['a','SIT-7 готов к одобрению, ревью прошло.','13:55'],['a','Клон herdr-planner здесь впереди origin на 3 коммита — не запушено.','14:20']]};
 const OLDER=[['q','Почему models claude так долго?','вчера'],['a','herdr-projects models claude идёт ≈42 с: два таймаута по 30 с внутри плагина. Прогрев кэша спрячет это.','вчера'],['q','Сделай тёмную тему виджета','вчера'],['a','Завёл ALP-9, after ALP-14.','вчера']];
 let TODOS=[
  {id:'d1',text:'Спросить про ротацию логов',to:''},
@@ -392,8 +404,8 @@ const progCol=k=>col({claude:'accent',codex:'green',omp:'cyan',pi:'magenta'}[k]|
 
 /* ───────── состав мира по уровню ───────── */
 function worldProjects(){return S.galaxy==='salehost'?PROJECTS:FAR_PROJECTS}
-function planetsOf(pid){return TASKS.filter(t=>t.repo===pid)}
-function planetPos(t,time){const pr=PROJECTS.find(p=>p.id===t.repo);const c=projPos(pr);const list=planetsOf(t.repo);const i=list.indexOf(t);const r=18+i*7;const a=i*2.1+time*0.04*(t.st==='done'?.3:1);return add(c,V(Math.cos(a)*r,Math.sin(i*1.7)*4,Math.sin(a)*r))}
+function planetsOf(pid){return gTasks().filter(t=>t.repo===pid)}
+function planetPos(t,time){const pr=projOf(t);const c=projPos(pr);const list=planetsOf(t.repo);const i=list.indexOf(t);const r=18+i*7;const a=i*2.1+time*0.04*(t.st==='done'?.3:1);return add(c,V(Math.cos(a)*r,Math.sin(i*1.7)*4,Math.sin(a)*r))}
 function moonPos(t,i,time){const c=planetPos(t,time);const a=time*1.6+i*2.4;return add(c,V(Math.cos(a)*3.4,Math.sin(a*1.3)*1.2,Math.sin(a)*3.4))}
 function quasarMoonPos(i,time){const a=time*.9+i*2;return V(Math.cos(a)*22,6,Math.sin(a)*22)}
 
@@ -451,7 +463,7 @@ function frame(now){
   // мосты клонов
   if(S.galaxy==='salehost')for(const pr of PROJECTS.filter(p=>p.bridge)){const gx=GALAXIES.find(g=>g.id===pr.bridge);const a=projPos(pr),b=V(Math.cos(gx.angle)*R_FAR,40,Math.sin(gx.angle)*R_FAR);
     cx.strokeStyle=rgba(th.yellow,.55);cx.setLineDash([4,6]);cx.lineWidth=1.2;cx.beginPath();let mid=null;for(let i=0;i<=40;i++){const t=i/40;const q=P(add(lerpV(a,b,t),V(0,Math.sin(t*Math.PI)*120,0)));if(!q)continue;if(i===20)mid=q;i?cx.lineTo(q.x,q.y):cx.moveTo(q.x,q.y)}cx.stroke();cx.setLineDash([]);
-    if(mid)labels.push({x:mid.x,y:mid.y-16,html:`мост ${pr.key} · здесь main −3 · vm-a впереди`,cls:'lagl'})}
+    if(mid)labels.push({x:mid.x,y:mid.y-16,html:`мост ${pr.key} · здесь main −${pr.lag.behind} · vm-a впереди +3`,cls:'lagl'})}
   // граница
   if(S.mode==='manual'){cx.strokeStyle=rgba(th.yellow,.18);cx.beginPath();for(let i=0;i<=64;i++){const q=P(V(Math.cos(i/64*6.283)*R_BOUND,0,Math.sin(i/64*6.283)*R_BOUND));if(q)i?cx.lineTo(q.x,q.y):cx.moveTo(q.x,q.y)}cx.stroke()}
   // туманности
@@ -468,14 +480,14 @@ function frame(now){
     // ядро-солнце
     const cr=Math.max(3,p.s*5);const cg=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,cr*3);cg.addColorStop(0,rgba(pc,.95));cg.addColorStop(1,rgba(pc,0));cx.fillStyle=cg;cx.beginPath();cx.arc(p.x,p.y,cr*3,0,6.283);cx.fill();
     hits.push({x:p.x,y:p.y,r:Math.max(30,p.s*55),kind:'nebula',ref:pr,z:p.z});
-    const pl=S.galaxy==='salehost'?planetsOf(pr.id):[];const wt=pl.filter(t=>['waiting','failed','ready'].includes(t.st)).length;
+    const pl=planetsOf(pr.id);const wt=pl.filter(t=>['waiting','failed','ready'].includes(t.st)).length;
     if(!here)labels.push({x:p.x,y:p.y+Math.max(14,p.s*62),html:`${pr.id} <span class="k">· ${pr.key}</span>${pr.lag&&pr.lag.behind?` <span class="wt">main −${pr.lag.behind}</span>`:''}${wt?` <span class="wt">· ждёт ${wt}</span>`:''}`,cls:'big',act:()=>dive(pr)});
     // точки-планеты снаружи
     if(!inNeb)for(const t of pl){const q=P(planetPos(t,tm));if(q){cx.fillStyle=stCol(t.st);cx.beginPath();cx.arc(q.x,q.y,Math.max(1.5,q.s*1.2),0,6.283);cx.fill()}}
   }
   // связи after и планеты внутри туманности
-  if(inNeb&&S.galaxy==='salehost'){const pl=planetsOf(S.nebula);
-    for(const t of TASKS)for(const a of t.after||[]){const o=TASKS.find(x=>x.id===a);if(!o)continue;if(t.repo!==S.nebula&&o.repo!==S.nebula)continue;const p1=P(planetPos(o,tm)),p2=P(planetPos(t,tm));if(!p1||!p2)continue;
+  if(inNeb){const pl=planetsOf(S.nebula);
+    for(const t of gTasks())for(const a of t.after||[]){const o=gTasks().find(x=>x.id===a);if(!o)continue;if(t.repo!==S.nebula&&o.repo!==S.nebula)continue;const p1=P(planetPos(o,tm)),p2=P(planetPos(t,tm));if(!p1||!p2)continue;
       const done=o.st==='done';cx.strokeStyle=rgba(done?th.muted:th.yellow,.7);cx.setLineDash(done?[2,4]:[6,5]);cx.lineDashOffset=-tm*20;cx.lineWidth=1.3;cx.beginPath();cx.moveTo(p1.x,p1.y);cx.lineTo(p2.x,p2.y);cx.stroke();cx.setLineDash([]);
       const ang=Math.atan2(p2.y-p1.y,p2.x-p1.x),mx=(p1.x+p2.x)/2,my=(p1.y+p2.y)/2;cx.fillStyle=rgba(th.yellow,.9);cx.beginPath();cx.moveTo(mx+Math.cos(ang)*7,my+Math.sin(ang)*7);cx.lineTo(mx+Math.cos(ang+2.5)*6,my+Math.sin(ang+2.5)*6);cx.lineTo(mx+Math.cos(ang-2.5)*6,my+Math.sin(ang-2.5)*6);cx.fill();
       if(o.repo!==t.repo)labels.push({x:mx,y:my+6,html:`after ${o.tag}`,cls:'lagl'})}
@@ -504,9 +516,9 @@ function frame(now){
     lim.forEach(([v,c],i)=>{const rr=18+i*5;cx.strokeStyle=rgba(c,.75);cx.lineWidth=Math.max(1.5,p.s*1.2);cx.beginPath();let first=true;for(let j=0;j<=60*v;j++){const a=j/60*6.283+tm*.2;const q=P(V(Math.cos(a)*rr,Math.sin(a)*rr*.12,Math.sin(a)*rr));if(!q)continue;first?cx.moveTo(q.x,q.y):cx.lineTo(q.x,q.y);first=false}cx.stroke()});
     const qg=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,R*4);qg.addColorStop(0,rgba(th.fgBright,1));qg.addColorStop(.2,rgba(ac,.9));qg.addColorStop(1,rgba(ac,0));cx.fillStyle=qg;cx.beginPath();cx.arc(p.x,p.y,R*(4+.3*Math.sin(tm*2)),0,6.283);cx.fill();
     cx.globalCompositeOperation='source-over';
-    QUASAR.subs.forEach((m,i)=>{const q=P(quasarMoonPos(i,tm));if(q){cx.fillStyle=progCol(m.kind);cx.beginPath();cx.arc(q.x,q.y,Math.max(2,q.s*1.2),0,6.283);cx.fill();hits.push({x:q.x,y:q.y,r:12,kind:'moon',ref:{t:null,m}})}});
+    (S.galaxy==='salehost'?QUASAR.subs:[]).forEach((m,i)=>{const q=P(quasarMoonPos(i,tm));if(q){cx.fillStyle=progCol(m.kind);cx.beginPath();cx.arc(q.x,q.y,Math.max(2,q.s*1.2),0,6.283);cx.fill();hits.push({x:q.x,y:q.y,r:12,kind:'moon',ref:{t:null,m}})}});
     hits.push({x:p.x,y:p.y,r:Math.max(24,R*2),kind:'quasar'});
-    labels.push({x:p.x,y:p.y+R*2+8,html:`${QN()} · Координатор <span class="k">· работает</span>`,cls:'big',act:selectQuasar})}}
+    const far=S.galaxy!=='salehost';labels.push({x:p.x,y:p.y+R*2+8,html:far?`Координатор ${S.galaxy} <span class="k">· чат идёт туда</span>`:`${QN()} · Координатор <span class="k">· работает</span>`,cls:'big',act:()=>selectQuasar(far?'here':true)})}}
   drawShip(now,w);
   renderLabels(labels);
   requestAnimationFrame(frame);
@@ -515,7 +527,7 @@ function drawShip(now,w){
   if(S.v.ship==='small'&&!flight&&S.mode==='auto')return;
   const th=THEMES[S.theme];const cockpit=!!S.sel;
   const sc=(S.v.ship==='small'?.6:1)*(cockpit?.75:1);
-  const x=W/2,y=H*(cockpit?.6:.74)+Math.sin(tm*1.4)*3;
+  const x=W/2,y=H*(cockpit?.4:.74)+Math.sin(tm*1.4)*3;
   cx.save();cx.translate(x,y);cx.rotate(cam.bank*.5);cx.scale(sc,sc);
   // факел
   cx.globalCompositeOperation=light()?'source-over':'lighter';
@@ -564,14 +576,15 @@ cv.addEventListener('click',e=>{const h=pick(e.clientX,e.clientY);if(!h){return}
   if(h.kind==='nebula'){if(S.level==='nebula'&&S.nebula===h.ref.id)return;dive(h.ref)}
   else if(h.kind==='planet')selectTask(h.ref,fly);
   else if(h.kind==='moon')selectMoon(h.ref.t,h.ref.m,fly);
-  else if(h.kind==='quasar')selectQuasar(fly);
+  else if(h.kind==='quasar')selectQuasar(S.galaxy!=='salehost'?'here':fly);
   else if(h.kind==='galaxy')selectGalaxy(h.ref)});
 
 /* ───────── действия выбора ───────── */
-function dive(pr){S.level='nebula';S.nebula=pr.id;S.sel={u:pr};const [p,t]=atNebula(pr);flyTo(p,t,{dive:true,onArrive:()=>{}});ui()}
-function selectTask(t,fly=true){S.level='nebula';S.nebula=t.repo;S.sel={t};if(fly){const[p,q]=atPlanet(t);flyTo(p,q,{warp:.8})}ui()}
-function selectMoon(t,m,fly=true){S.sel={t,m,quasar:!t};if(t){S.level='nebula';S.nebula=t.repo}if(fly){const[p,q]=t?atPlanet(t):atQuasar();flyTo(p,q,{warp:.6})}ui()}
-function selectQuasar(fly=true){S.level='galaxy';S.nebula=null;S.sel={quasar:true};if(fly!==false){const[p,t]=atQuasar();flyTo(p,t)}ui()}
+function dive(pr,gid){if(gid)enterGalaxy(gid);S.level='nebula';S.nebula=pr.id;S.sel={u:pr};const [p,t]=atNebula(pr);flyTo(p,t,{dive:true,onArrive:()=>{}});ui()}
+function enterGalaxy(id){if(S.galaxy===id)return;const g=GALAXIES.find(x=>x.id===id);S.galaxy=id;const lk=$('link');if(g.here){lk.hidden=true}else{lk.hidden=false;lk.className='';lk.innerHTML=`на связи · <b>${g.label}</b> · herdr-projects ${g.version} <span class="dim">· все действия идут туда · <kbd>H</kbd> домой</span>`}}
+function selectTask(t,fly=true){enterGalaxy(t.g||'salehost');S.level='nebula';S.nebula=t.repo;S.sel={t};if(fly){const[p,q]=atPlanet(t);flyTo(p,q,{warp:.8})}ui()}
+function selectMoon(t,m,fly=true){if(t)enterGalaxy(t.g||'salehost');S.sel={t,m,quasar:!t};if(t){S.level='nebula';S.nebula=t.repo}if(fly){const[p,q]=t?atPlanet(t):atQuasar();flyTo(p,q,{warp:.6})}ui()}
+function selectQuasar(fly=true){if(S.galaxy!=='salehost'&&fly!=='here')enterGalaxy('salehost');S.level='galaxy';S.nebula=null;S.sel={quasar:true};if(fly!==false){const[p,t]=atQuasar();flyTo(p,t)}ui()}
 function home(){S.level='galaxy';S.nebula=null;S.sel=null;S.galaxy='salehost';$('link').hidden=true;const[p,t]=overview();flyTo(p,t);ui()}
 function selectGalaxy(g){
   if(g.here||g.id===S.galaxy&&g.here){home();return}
@@ -592,18 +605,18 @@ function ui(){
   $("chat").classList.toggle("off",!(cockpit&&S.chatOpen&&!(S.sel.g&&!S.sel.g.ok)));
   $('chat').classList.toggle('left',S.v.chat==='left');
   $('mode').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
-  if(cockpit&&!$('log').childElementCount)renderLog();
+  if(cockpit&&(!$('log').childElementCount||S.logG!==S.galaxy)){S.shown=3;S.olderLoaded=false;renderLog()}
 }
 function crumbs(){
   const c=[];const g=GALAXIES.find(x=>x.id===S.galaxy);c.push([`Галактика ${g.label}`,()=>S.galaxy==='salehost'?home():selectGalaxy(g)]);
   if(S.sel&&S.sel.quasar)c.push([`${QN()} · Координатор`,selectQuasar]);
-  if(S.nebula){const pr=PROJECTS.find(p=>p.id===S.nebula);c.push([pr.id,()=>dive(pr)])}
+  if(S.nebula){const pr=worldProjects().find(p=>p.id===S.nebula);c.push([pr.id,()=>dive(pr)])}
   if(S.sel&&S.sel.t)c.push([S.sel.t.tag,()=>selectTask(S.sel.t)]);
   if(S.sel&&S.sel.m)c.push([S.sel.m.role,()=>{}]);
   $('crumbs').innerHTML=(S.level!=='galaxy'||S.sel?`<button data-i="back" title="Esc">←</button>`:'')+c.map((x,i)=>`${i?'<span class="sep">›</span>':''}<button data-i="${i}">${esc(x[0])}</button>`).join('');
   $('crumbs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i==='back')back();else c[+b.dataset.i][1]()};
 }
-function back(){if(S.sel&&S.sel.m&&S.sel.t)return selectTask(S.sel.t);if(S.sel&&S.sel.t)return dive(PROJECTS.find(p=>p.id===S.sel.t.repo));home()}
+function back(){if(S.sel&&S.sel.m&&S.sel.t)return selectTask(S.sel.t);if(S.sel&&S.sel.t)return dive(projOf(S.sel.t));home()}
 const fmt=d=>{const s=d.toDateString()===T0.toDateString();return s?'Сегодня':d.toLocaleDateString('ru-RU')};
 function tree(){
   const out=[];const F=S.folds;const fold=(k,def)=>F[k]===undefined?def:F[k];
@@ -611,29 +624,31 @@ function tree(){
   const sel=S.sel||{};
   for(const g of GALAXIES){const open=fold('g:'+g.id,g.here);
     row(0,'g:'+g.id,open?'▾':'▸',`Галактика <b>${g.label}</b> <span class="meta">${g.here?'(эта машина)':g.ok?`на связи · ${g.tasks} задач`:`нет связи: ${esc(g.why)}`}</span>`,g.ok===false?'off':'',sel.g===g);
-    if(!open||!g.here)continue;
-    row(1,'q','◉',`${QN()} · Координатор <span class="meta">работает</span>`,'',sel.quasar&&!sel.m);
-    QUASAR.subs.forEach(m=>row(2,'qm:'+m.id,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · идёт ${m.min} мин</span>`,'',sel.m===m));
-    for(const pr of PROJECTS){const po=fold('p:'+pr.id,pr.id===S.nebula);const pl=planetsOf(pr.id);
-      row(1,'p:'+pr.id,po?'▾':'▸',`${pr.id} · ${pr.key} ${pr.lag&&pr.lag.behind?`<span class="lag">main −${pr.lag.behind}</span>`:''}${pr.bridge?'<span class="lag">мост vm-a</span>':''} <span class="meta">${pl.length}</span>`,'',sel.u===pr);
+    if(!open||g.ok===false)continue;
+    const GP=g.here?PROJECTS:FAR_PROJECTS,GT=g.here?TASKS:FTASKS,cur=g.id===S.galaxy;
+    if(g.here){row(1,'q','◉',`${QN()} · Координатор <span class="meta">работает</span>`,'',sel.quasar&&!sel.m);
+    QUASAR.subs.forEach(m=>row(2,'qm:'+m.id,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · идёт ${m.min} мин</span>`,'',sel.m===m))}
+    else row(1,'g:'+g.id,'◉',`Координатор ${g.label} <span class="meta">чат идёт туда</span>`);
+    for(const pr of GP){const pk=`p:${pr.id}:${g.id}`;const po=fold(pk,cur&&pr.id===S.nebula);const pl=GT.filter(t=>t.repo===pr.id);
+      row(1,pk,po?'▾':'▸',`${pr.id} · ${pr.key} ${pr.lag&&pr.lag.behind?`<span class="lag">main −${pr.lag.behind}</span>`:''}${pr.bridge?'<span class="lag">мост vm-a</span>':''}${pr.lag&&pr.lag.ahead?`<span class="lag">main +${pr.lag.ahead}</span>`:''} <span class="meta">${pl.length}</span>`,'',sel.u===pr);
       if(!po)continue;
       const groups={};pl.slice().sort((a,b)=>b.created-a.created).forEach(t=>{(groups[fmt(t.created)]=groups[fmt(t.created)]||[]).push(t)});
-      for(const[d,ts]of Object.entries(groups)){const dk=`d:${pr.id}:${d}`;const dopen=fold(dk,d==='Сегодня');row(2,dk,dopen?'▾':'▸',`${d} <span class="meta">(${ts.length})</span>`);
+      for(const[d,ts]of Object.entries(groups)){const dk=`d:${g.id}~${pr.id}:${d}`;const dopen=fold(dk,d==='Сегодня');row(2,dk,dopen?'▾':'▸',`${d} <span class="meta">(${ts.length})</span>`);
         if(!dopen)continue;
         for(const t of ts){row(3,'t:'+t.id,'',`<span class="dot s-${t.st}"></span><b>${t.tag}</b> <span>${esc(t.title)}</span> <span class="meta">· ${STAT[t.st]}</span>`,t.st==='done'?'done':'',sel.t===t&&!sel.m);
           (t.subs||[]).forEach(m=>row(4,`m:${t.id}:${m.id}`,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · ${m.state==='quiet'?'затих':'идёт '+m.min+' мин'}</span>`,m.state==='quiet'?'done':'',sel.m===m))}}}}
   out.push(`<div class="ti add" data-k="add" style="padding-left:20px">+ Добавить галактику…</div>`);
-  $('tree').innerHTML=out.join('');$('navn').textContent=`${TASKS.length} задач`;
+  $('tree').innerHTML=out.join('');$('navn').textContent=`${gTasks().length} задач · ${S.galaxy}`;
 }
 $('tree').addEventListener('click',e=>{const el=e.target.closest('.ti');if(!el)return;const k=el.dataset.k;const[a,b,c]=k.split(':');
   if(k==='add')return addGalaxy(el);
   if(k==='q')return selectQuasar();
   if(a==='qm')return selectMoon(null,QUASAR.subs.find(m=>m.id===b));
   if(a==='g'){const g=GALAXIES.find(x=>x.id===b);if(e.target.classList.contains('tw')){S.folds[k]=!(S.folds[k]??g.here);return tree()}return g.here?home():selectGalaxy(g)}
-  if(a==='p'){const pr=PROJECTS.find(x=>x.id===b);if(e.target.classList.contains('tw')){S.folds[k]=!(S.folds[k]??pr.id===S.nebula);return tree()}S.folds[k]=true;return dive(pr)}
+  if(a==='p'){const pr=(c==='salehost'?PROJECTS:FAR_PROJECTS).find(x=>x.id===b);if(e.target.classList.contains('tw')){S.folds[k]=!(S.folds[k]??(c===S.galaxy&&pr.id===S.nebula));return tree()}S.folds[k]=true;return dive(pr,c)}
   if(a==='d'){S.folds[k]=!(S.folds[k]??(c==='Сегодня'));return tree()}
-  if(a==='t')return selectTask(TASKS.find(t=>t.id===b));
-  if(a==='m'){const t=TASKS.find(t=>t.id===b);return selectMoon(t,t.subs.find(m=>m.id===c))}});
+  if(a==='t')return selectTask([...TASKS,...FTASKS].find(t=>t.id===b));
+  if(a==='m'){const t=[...TASKS,...FTASKS].find(t=>t.id===b);return selectMoon(t,t.subs.find(m=>m.id===c))}});
 
 function addGalaxy(el){const r=el.getBoundingClientRect();openPop(r.right+8,r.top-40,`<b>Добавить галактику</b>
  <label>Цель SSH</label><input placeholder="user@host[:port]" value="me@nas.lan">
@@ -663,17 +678,17 @@ function focus(){
    <div class="dim" style="font-size:11px;margin-top:4px">по состоянию на 20.10.2026 13:58 (последний fetch) · без fetch/pull</div>
    ${pr.lag&&pr.lag.behind?`<div class="row" style="margin-top:8px"><button class="btn" data-arm>Предложить обновить</button><code class="dim">git -C ~/src/${pr.id} pull --ff-only</code></div>`:''}
    <h3>Планеты</h3>${pl.map(t=>`<div class="moonl" data-go="${t.id}"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.title)}</span><span class="dim">${STAT[t.st]}</span></div>`).join('')}`}
-  else if(sel.quasar){h=`<div class="dim">центр Галактики</div><h2>${QN()} · Координатор</h2><div class="row"><span class="chip">работает</span><span class="chip">claude/opus-5.5</span></div>
+  else if(sel.quasar){h=`<div class="dim">центр Галактики ${S.galaxy}</div><h2>${S.galaxy==="salehost"?QN()+" · Координатор":"Координатор "+S.galaxy}</h2><div class="row"><span class="chip">работает</span><span class="chip">claude/opus-5.5</span></div>
    <h3>Лимиты подписок = аккреционный диск</h3>${[['claude · 5 ч','62 %','сброс в 17:00 · 2 ч 28 мин'],['codex · 5 ч','38 %','сброс в 18:40'],['claude · неделя','84 %','сброс 23.10']].map(x=>`<div class="moonl"><span>${x[0]}</span><span>${x[1]} <span class="dim">${x[2]}</span></span></div>`).join('')}
    <h3>Спутники Координатора</h3>${QUASAR.subs.map(m=>`<div class="moonl" data-qm="${m.id}"><span>${m.role} · «${esc(m.title)}»</span><span class="dim">${m.min} мин</span></div>`).join('')}
-   <h3>Ждут тебя</h3>${TASKS.filter(t=>t.ask).map(t=>`<div class="moonl" data-go="${t.id}"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.ask.q)}</span><span>→</span></div>`).join('')}`}
+   <h3>Ждут тебя</h3>${gTasks().filter(t=>t.ask).map(t=>`<div class="moonl" data-go="${t.id}"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.ask.q)}</span><span>→</span></div>`).join('')}`}
   else if(sel.g){const g=sel.g;h=`<div class="dim">далёкая галактика · ${g.target}</div><h2>Галактика ${g.label}</h2>${g.ok?`<div class="row"><span class="chip">на связи</span><span class="chip">herdr-projects ${g.version}</span><span class="chip">${g.tasks} задач</span></div><p class="dim">Чат, tell, approve, after — уходят на ${g.label} по SSH той же формой, что у доски. Картинки, yazi и экран агента здесь недоступны: показываю путь.</p>`:`<div class="req" style="border-color:var(--c-red)">нет связи: ${esc(g.why)}<br><span class="dim">${esc(g.detail)}</span></div>`}`}
   $('fbody').innerHTML=h;
 }
 $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-moon],[data-qm]');if(!b)return;
   if(b.id==='tr'){const cl=$('cl');cl.classList.add('loading');b.textContent='перевожу…';b.disabled=true;setTimeout(()=>{S.sel.ru=true;focus()},700);return}
   if(b.id==='tro'){S.sel.ru=false;return focus()}
-  if(b.dataset.go)return b.dataset.go==='q'?selectQuasar():selectTask(TASKS.find(t=>t.id===b.dataset.go));
+  if(b.dataset.go)return b.dataset.go==='q'?selectQuasar():selectTask([...TASKS,...FTASKS].find(t=>t.id===b.dataset.go));
   if(b.dataset.moon)return selectMoon(S.sel.t,S.sel.t.subs.find(m=>m.id===b.dataset.moon));
   if(b.dataset.qm)return selectMoon(null,QUASAR.subs.find(m=>m.id===b.dataset.qm));
   if(b.dataset.ask!==undefined||b.dataset.arm!==undefined){if(!b.classList.contains('armed')){document.querySelectorAll('#fbody .armed').forEach(x=>{x.classList.remove('armed')});b.classList.add('armed');b.dataset.o=b.textContent;b.textContent='Точно? ещё раз';setTimeout(()=>{if(b.isConnected&&b.classList.contains('armed')){b.classList.remove('armed');b.textContent=b.dataset.o}},3500);return}
@@ -681,11 +696,11 @@ $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-g
 $('fclose').onclick=()=>{S.sel=null;ui()};
 
 function kanban(){
-  const pool=S.level==='nebula'?planetsOf(S.nebula):TASKS;const total=pool.length;
+  const pool=S.level==='nebula'?planetsOf(S.nebula):gTasks();const nw=gTasks().filter(t=>t.ask).length;$('wait').textContent=`Ждёт тебя · ${nw}`;const total=pool.length;
   $('kanban').innerHTML=STAGES.map((s,i)=>{const ts=pool.filter(t=>s[2].includes(t.st));const w=ts.filter(t=>['waiting','failed'].includes(t.st)).length;
     return`${i?'<span class="arr">›</span>':''}<button data-s="${s[0]}" class="${S.filter===s[0]?'on':''}" aria-pressed="${S.filter===s[0]}">${s[1]} <b>${ts.length}</b>${w?`<span class="w">● ${w}</span>`:''}${S.v.kan==='bar'?`<span style="display:inline-block;height:3px;width:${Math.max(4,ts.length/total*60)}px;background:${stCol(s[2][0])};border-radius:2px"></span>`:''}</button>`}).join('');
 }
-$('kanban').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.filter=S.filter===b.dataset.s?null:b.dataset.s;kanban();if(S.filter&&S.level!=='nebula'){const t=TASKS.find(t=>STAGES.find(s=>s[0]===S.filter)[2].includes(t.st));t&&dive(PROJECTS.find(p=>p.id===t.repo))}};
+$('kanban').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.filter=S.filter===b.dataset.s?null:b.dataset.s;kanban();if(S.filter&&S.level!=='nebula'){const t=gTasks().find(t=>STAGES.find(s=>s[0]===S.filter)[2].includes(t.st));t&&dive(projOf(t))}};
 
 function hint(){
   const h=$('hint');if(S.hintOff||S.v.hint==='coach'&&S.mode==='auto'){h.hidden=true;return}h.hidden=false;
@@ -704,27 +719,30 @@ function coach(i=0){const c=$('coach');if(i>=COACH.length){c.hidden=true;return}
 
 /* ───────── чат ───────── */
 function renderLog(scroll=true){
-  const all=[...(S.olderLoaded?OLDER:[]),...CHAT];const shown=all.slice(-(S.shown*2));
-  $('log').innerHTML=(all.length>shown.length||!S.olderLoaded?`<button class="older" id="older">↑ ранее (прокрути вверх)</button>`:'')+shown.map((m,i)=>`<div class="turn ${m[0]}" data-n="${i}"><div class="who">${m[0]==='q'?'ты':QN()+' · Координатор'} · ${m[2]}</div><div class="txt">${esc(m[1])}</div></div>`).join('');
-  if(scroll)$('log').scrollTop=1e6;
+  const all=[...(S.olderLoaded?olderList():[]),...chatList()];const shown=all.slice(-(S.shown*2));
+  const off=all.length-shown.length;S.logG=S.galaxy;
+  $('log').innerHTML=(S.galaxy!=='salehost'?`<div class="dim" style="font-size:11.5px;margin-bottom:8px">Стенограммы Координатора ${S.galaxy} здесь нет — показываю его последние ответы (reply/talk) с той машины.</div>`:'')+(all.length>shown.length||(!S.olderLoaded&&olderList().length)?`<button class="older" id="older">↑ ранее (прокрути вверх)</button>`:'')+shown.map((m,i)=>`<div class="turn ${m[0]}" data-n="${off+i}"><div class="who">${m[0]==='q'?'ты':QN()+' · Координатор'} · ${m[2]}</div><div class="txt">${esc(m[1])}</div></div>`).join('');
+  if(scroll)toBottom();
 }
-$('log').addEventListener('scroll',()=>{const l=$('log');$('tolast').hidden=l.scrollHeight-l.scrollTop-l.clientHeight<40;if(l.scrollTop<4)older()});
+function toBottom(){const l=$('log');S.quietUntil=performance.now()+400;l.style.scrollBehavior='auto';l.scrollTop=l.scrollHeight;l.style.scrollBehavior='';$('tolast').hidden=true}
+const chatList=()=>CHATS[S.galaxy]||[],olderList=()=>S.galaxy==='salehost'?OLDER:[];
+$('log').addEventListener('scroll',()=>{const l=$('log');$('tolast').hidden=l.scrollHeight-l.scrollTop-l.clientHeight<40;if(l.scrollTop<4&&performance.now()>(S.quietUntil||0)&&l.scrollHeight>l.clientHeight)older()});
 $('log').addEventListener('click',e=>{if(e.target.id==='older')older()});
-function older(){const l=$('log'),h=l.scrollHeight;if(S.shown*2<CHAT.length)S.shown++;else if(!S.olderLoaded)S.olderLoaded=true;else{S.shown++;if(S.shown*2>CHAT.length+OLDER.length)return}renderLog(false);l.style.scrollBehavior='auto';l.scrollTop=l.scrollHeight-h;l.style.scrollBehavior=''}
-$('tolast').onclick=()=>{$('log').scrollTop=1e6};
+function older(){const l=$('log'),h=l.scrollHeight,C=chatList(),O=olderList();if(S.shown*2<C.length)S.shown++;else if(!S.olderLoaded&&O.length)S.olderLoaded=true;else{if(S.shown*2>=C.length+O.length)return;S.shown++}renderLog(false);S.quietUntil=performance.now()+400;l.style.scrollBehavior='auto';l.scrollTop=l.scrollHeight-h;l.style.scrollBehavior=''}
+$('tolast').onclick=toBottom;
 let cqT;$('chat-q').addEventListener('input',e=>{clearTimeout(cqT);cqT=setTimeout(()=>{const q=e.target.value.trim().toLowerCase();const box=$('chits');if(!q){box.hidden=true;return}
-  const all=[...OLDER,...CHAT];const r=all.map((m,i)=>[m,i]).filter(([m])=>m[1].toLowerCase().includes(q));
+  const all=[...olderList(),...chatList()];const r=all.map((m,i)=>[m,i]).filter(([m])=>m[1].toLowerCase().includes(q));
   box.hidden=false;box.innerHTML=r.length?r.map(([m,i])=>{const k=m[1].toLowerCase().indexOf(q);const s=Math.max(0,k-30);return`<div class="h" data-i="${i}"><span class="dim">${m[2]} · ${m[0]==='q'?'ты':'К.'}</span> …${esc(m[1].slice(s,k))}<mark>${esc(m[1].slice(k,k+q.length))}</mark>${esc(m[1].slice(k+q.length,k+q.length+50))}…</div>`}).join(''):'<div class="dim">ничего — поиск идёт и по старым ходам на сервере</div>'},150)});
-$('chits').addEventListener('click',e=>{const h=e.target.closest('.h');if(!h)return;const i=+h.dataset.i;S.olderLoaded=true;S.shown=99;renderLog(false);const el=$('log').children[1+i];if(el){el.classList.add('hit');$('log').scrollTop=el.offsetTop-40}$('chits').hidden=true;$('tolast').hidden=false});
+$('chits').addEventListener('click',e=>{const h=e.target.closest('.h');if(!h)return;const i=+h.dataset.i;S.olderLoaded=true;S.shown=99;renderLog(false);const el=$('log').querySelector(`.turn[data-n="${i}"]`);if(el){el.classList.add('hit');S.quietUntil=performance.now()+600;$('log').style.scrollBehavior='auto';$('log').scrollTop=el.offsetTop-$('log').offsetTop-8;$('log').style.scrollBehavior=''}$('chits').hidden=true;$('tolast').hidden=false});
 $('compose').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('compose').querySelector('button').onclick=send;
-function send(){const ta=$('compose').querySelector('textarea');const v=ta.value.trim();if(!v)return;CHAT.push(['q',v,'14:52']);ta.value='';renderLog();$('cstate').textContent='думает…';setTimeout(()=>{CHAT.push(['a','Принял. (макет: ответ Координатора)','14:52']);$('cstate').textContent='работает';renderLog()},900)}
+function send(){const CHAT=chatList();const ta=$('compose').querySelector('textarea');const v=ta.value.trim();if(!v)return;CHAT.push(['q',v,'14:52']);ta.value='';renderLog();$('cstate').textContent='думает…';setTimeout(()=>{CHAT.push(['a','Принял. (макет: ответ Координатора)','14:52']);$('cstate').textContent='работает';renderLog()},900)}
 $('chide').onclick=()=>{S.chatOpen=false;ui()};
 $('bchat').onclick=()=>{S.chatOpen=!S.chatOpen;if(!S.sel)selectQuasar();else ui()};
 
 /* ───────── дела ───────── */
 function renderTodo(){
-  $('tlist').innerHTML=TODOS.map(d=>`<li draggable="true" data-id="${d.id}"><span class="h">⋮⋮</span><div>${esc(d.text)}<div class="to">${d.to?`<span class="chip">${d.to==='Квазар'?QN():d.to}</span><button class="btn" data-send style="min-height:20px;padding:0 6px;font-size:11px">отправить</button>`:'<span class="dim" style="font-size:11px">без адресата — перетащи в мир</span>'}</div></div></li>`).join('');$('tn').textContent=TODOS.length}
+  $('tlist').innerHTML=TODOS.map(d=>`<li draggable="true" tabindex="0" data-id="${d.id}"><span class="h">⋮⋮</span><div>${esc(d.text)}<div class="to">${d.to?`<span class="chip">${d.to==='Квазар'?QN():d.to}</span><button class="btn" data-send style="min-height:20px;padding:0 6px;font-size:11px">отправить</button>`:'<span class="dim" style="font-size:11px">без адресата — перетащи в мир</span>'}</div></div></li>`).join('');$('tn').textContent=TODOS.length}
 let dragId=null;
 $('tlist').addEventListener('dragstart',e=>{const li=e.target.closest('li');dragId=li.dataset.id;li.classList.add('drag');e.dataTransfer.setData('text/plain',dragId)});
 $('tlist').addEventListener('dragend',e=>{document.querySelectorAll('#tlist li').forEach(l=>l.classList.remove('drag','over'))});
@@ -742,9 +760,10 @@ function newTaskPop(x,y,d,pr){openPop(x,y,`<b>Новая задача из де�
  <label>Программа</label><div class="prog">${['claude','codex','pi','omp'].map((p,i)=>`<button type="button" class="btn ${i?'':'on'}" data-p="${p}">${p}</button>`).join('')}</div>
  <label>Модель</label><input id="nm" list="models" value="claude/sonnet-5.5"><datalist id="models"></datalist><div class="dim" id="mnote" style="font-size:11px;margin-top:3px">список загружается… можно ввести самому</div>
  <div style="margin-top:12px;display:flex;gap:6px"><button class="btn primary" id="nc">Создать задачу</button><button class="btn" id="nx">Отмена</button></div>`);
- setTimeout(()=>{const dl=$('models');if(!dl)return;dl.innerHTML=['claude/opus-5.5','claude/sonnet-5.5','claude/haiku-5.5'].map(m=>`<option value="${m}">`).join('');$('mnote').textContent='3 модели · из herdr-projects models claude'},1200);
- $('pop').querySelector('.prog').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('pop').querySelectorAll('.prog button').forEach(x=>x.classList.toggle('on',x===b));const p=b.dataset.p;$('nm').value=p==='omp'?'':p+'/';$('mnote').textContent=p==='omp'?'omp — свободный текст':p==='pi'?'pi: модель по умолчанию':'список загружается…'};
- $('nx').onclick=closePop;$('nc').onclick=()=>{TODOS=TODOS.filter(x=>x!==d);renderTodo();closePop();toast(`add «${d.text}» --repo ${$('np').value} --worker.agent ${$('nm').value}`)}}
+ const MODELS={claude:['claude/opus-5.5','claude/sonnet-5.5','claude/haiku-5.5'],codex:['codex/gpt-5.5','codex/gpt-5.5-mini']};let mT;
+ const loadModels=p=>{clearTimeout(mT);$('models').innerHTML='';if(!MODELS[p])return;$('mnote').textContent='список загружается… можно ввести самому';mT=setTimeout(()=>{if(!$('models'))return;$('models').innerHTML=MODELS[p].map(m=>`<option value="${m}">`).join('');$('mnote').textContent=`${MODELS[p].length} модели · из herdr-projects models ${p}`},1200)};loadModels('claude');
+ $('pop').querySelector('.prog').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('pop').querySelectorAll('.prog button').forEach(x=>x.classList.toggle('on',x===b));const p=b.dataset.p;$('nm').value=p==='pi'?'pi/default':p==='omp'?'':MODELS[p][1]||MODELS[p][0];if(p==='omp')$('mnote').textContent='omp — свободный текст, например omp/kimi-k2';else if(p==='pi')$('mnote').textContent='pi: модель по умолчанию';loadModels(p)};
+ $('nx').onclick=closePop;$('nc').onclick=()=>{const ag=$('nm').value.trim();if(!/^[a-z]+\/[A-Za-z0-9._:\/-]+$/.test(ag)){$('mnote').textContent='нужно «программа/модель», например codex/gpt-5.5';$('nm').focus();return}TODOS=TODOS.filter(x=>x!==d);renderTodo();closePop();toast(`add «${d.text}» --repo ${$('np').value} --worker.agent ${ag}`)}}
 function openPop(x,y,html){const p=$('pop');p.innerHTML=html;p.hidden=false;p.style.left=Math.min(W-320,x)+'px';p.style.top=Math.min(H-380,Math.max(60,y))+'px'}
 function closePop(){$('pop').hidden=true}
 $('tadd').onsubmit=e=>{e.preventDefault();const i=e.target.querySelector('input');if(!i.value.trim())return;TODOS.push({id:'d'+Date.now(),text:i.value.trim(),to:''});i.value='';renderTodo()};
@@ -757,9 +776,10 @@ function index(){const r=[];
   r.push({k:QN(),ic:'◉',t:`${QN()} · Координатор`,path:'salehost',go:selectQuasar,s:'квазар пульсар координатор coordinator'});
   for(const p of PROJECTS)r.push({k:'Вселенные',ic:'☁',t:`${p.id} · ${p.key}`,path:'salehost',go:()=>dive(p),s:`${p.id} ${p.key}`});
   for(const t of TASKS)r.push({k:'Планеты',ic:'●',t:`${t.tag} ${t.title}`,path:`salehost › ${t.repo} › ${t.tag}`,st:t.st,stl:STAT[t.st],go:()=>selectTask(t),s:`${t.tag} ${t.title} ${t.agent} ${STAT[t.st]}`});
+  for(const t of FTASKS)r.push({k:'Планеты',ic:'●',t:`${t.tag} ${t.title}`,path:`vm-a › ${t.repo} › ${t.tag}`,st:t.st,stl:STAT[t.st],go:()=>selectTask(t),s:`${t.tag} ${t.title} ${t.agent} ${STAT[t.st]} vm-a`});
   for(const t of TASKS)for(const m of t.subs||[])r.push({k:'Спутники',ic:'↳',t:`${m.role} · ${m.title}`,path:`salehost › ${t.repo} › ${t.tag}`,stl:m.doing,go:()=>selectMoon(t,m),s:`${m.role} ${m.title} ${m.doing}`});
   for(const d of TODOS)r.push({k:'Дела',ic:'☐',t:d.text,path:'дела',go:()=>{toggleTodo(true);const li=document.querySelector(`#tlist li[data-id="${d.id}"]`);li&&li.classList.add('hl')},s:d.text});
-  [...OLDER,...CHAT].forEach((m,i)=>r.push({k:'Чат',ic:'❝',t:m[1],path:`чат · ${m[2]}`,go:()=>{if(!S.sel)selectQuasar();S.chatOpen=true;ui();$('chat-q').value=m[1].split(' ').slice(0,2).join(' ');$('chat-q').dispatchEvent(new Event('input'))},s:m[1]}));
+  [...olderList(),...chatList()].forEach((m,i)=>r.push({k:'Чат',ic:'❝',t:m[1],path:`чат · ${m[2]}`,go:()=>{if(!S.sel)selectQuasar();S.chatOpen=true;ui();$('chat-q').value=m[1].split(' ').slice(0,2).join(' ');$('chat-q').dispatchEvent(new Event('input'))},s:m[1]}));
   return r}
 // нечёткое совпадение: подстрока или буквы по порядку (как uFuzzy), ru/en раскладка
 const RU='йцукенгшщзхъфывапролджэячсмитьбю',EN="qwertyuiop[]asdfghjkl;'zxcvbnm,.";
@@ -817,7 +837,7 @@ $('tw').addEventListener('change',e=>{const id=e.target.id;
   else if(id==='simple'){S.simple=e.target.value==='1';LSset('simple',S.simple?'1':'0')}
   else{S.v[id.slice(1)]=e.target.value;LSset('v',JSON.stringify(S.v));if(id==='vhint'&&e.target.value==='coach')coach(0)}
   ui()});
-$('twmin').onclick=()=>$('tw').classList.toggle('min');
+$('twmin').onclick=()=>{$('tw').classList.toggle('min');LSset('twopen',$('tw').classList.contains('min')?'0':'1')};
 const SCREENS=[
  ['1 · Галактика снаружи',()=>{reset();home()}],
  ['2 · Внутри туманности',()=>{reset();dive(PROJECTS[0]);S.sel=null;ui()}],
@@ -837,7 +857,7 @@ $('screens').innerHTML=SCREENS.map((s,i)=>`<button class="btn" data-i="${i}">${s
 $('screens').onclick=e=>{const b=e.target.closest('button');b&&SCREENS[+b.dataset.i][1]()};
 
 applyTheme();renderTodo();ui();requestAnimationFrame(frame);
-const start=QS.get('screen');if(QS.has('tw'))$('tw').classList.add('min');if(start&&SCREENS[start-1])setTimeout(()=>SCREENS[start-1][1](),100);
+const start=QS.get('screen');if(QS.has('tw')||LS('twopen')!=='1')$('tw').classList.add('min');if(start&&SCREENS[start-1])setTimeout(()=>SCREENS[start-1][1](),100);
 </script>
 </body>
 </html>
