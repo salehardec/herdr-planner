@@ -23,6 +23,7 @@ mod taskmeta;
 mod translate;
 mod watch;
 mod theme;
+mod universe;
 mod usage;
 
 use app::{refresh, Shared};
