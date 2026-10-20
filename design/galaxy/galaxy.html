@@ -602,12 +602,17 @@ function frame(now){const t0=performance.now();STATS.parts=0;STATS.dots=0;
     // джеты
     for(const sgn of[1,-1]){for(let i=0;i<40;i++){const k=i/40;const fl=S.simple?1:(.7+.3*Math.sin(tm*6+i));const q=P(V(Math.sin(tm*3+i)*k*3,sgn*k*90,0));if(q){cx.fillStyle=rgba(ac,.25*(1-k)*fl);cx.beginPath();cx.arc(q.x,q.y,Math.max(1,q.s*(2+k*6)),0,6.283);cx.fill()}}}
     // аккреционный диск = дуги лимитов
-    const lim=[[.62,th.blue,'claude 5ч'],[.38,th.green,'codex'],[.84,th.magenta,'неделя']];
-    lim.forEach(([v,c],i)=>{const rr=18+i*5;cx.strokeStyle=rgba(c,.75);cx.lineWidth=Math.max(1.5,p.s*1.2);cx.beginPath();let first=true;for(let j=0;j<=60*v;j++){const a=j/60*6.283+tm*.2;const q=P(V(Math.cos(a)*rr,Math.sin(a)*rr*.12,Math.sin(a)*rr));if(!q)continue;first?cx.moveTo(q.x,q.y):cx.lineTo(q.x,q.y);first=false}cx.stroke()});
+    // аккреционный диск = лимиты подписок: кольцо на подписку, дуга = израсходованная доля окна; неподвижно
+    const lim=[[.62,'claude · 5 ч','сброс 17:00'],[.38,'codex · 5 ч','сброс 18:40'],[.84,'claude · неделя','сброс 23.10']];
+    const near=p.s>.9||(S.sel&&S.sel.quasar)||hoverRef==='quasar';
+    lim.forEach(([v,name,reset],i)=>{const rr=18+i*6,c=v>=.8?th.red:v>=.6?th.yellow:th.green,a0=Math.PI/2;
+      const ring=(from,to,style,w)=>{cx.strokeStyle=style;cx.lineWidth=w;cx.beginPath();let first=true;for(let j=0;j<=80;j++){const a=a0+from+(to-from)*j/80;const q=P(V(Math.cos(a)*rr,0,Math.sin(a)*rr));if(!q)continue;first?cx.moveTo(q.x,q.y):cx.lineTo(q.x,q.y);first=false}cx.stroke()};
+      const w=Math.max(1.5,p.s*1.1);ring(0,6.283,rgba(th.fg,.12),w);ring(0,6.283*v,rgba(c,.85),w);
+      if(near){const a=a0+6.283*v;const q=P(V(Math.cos(a)*rr,0,Math.sin(a)*rr));if(q)labels.push({pri:90,x:q.x,y:q.y-8,html:`${name} · ${Math.round(v*100)} % <span class="k">${reset}</span>`,cls:'lagl'})}});
     const qg=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,R*4);qg.addColorStop(0,rgba(th.fgBright,1));qg.addColorStop(.2,rgba(ac,.9));qg.addColorStop(1,rgba(ac,0));cx.fillStyle=qg;cx.beginPath();cx.arc(p.x,p.y,R*(4+.3*Math.sin(tm*2)),0,6.283);cx.fill();
     cx.globalCompositeOperation='source-over';
     (S.galaxy==='salehost'&&S.data!=='empty'?QUASAR.subs:[]).forEach((m,i)=>{const q=P(quasarMoonPos(i,tm));if(q){cx.fillStyle=progCol(m.kind);cx.beginPath();cx.arc(q.x,q.y,Math.max(2,q.s*1.2),0,6.283);cx.fill();hits.push({x:q.x,y:q.y,r:12,kind:'moon',ref:{t:null,m}})}});
-    hits.push({x:p.x,y:p.y,r:Math.max(24,R*2),kind:'quasar'});
+    hits.push({x:p.x,y:p.y,r:Math.max(24,R*2),kind:'quasar',ref:'quasar'});
     const far=S.galaxy!=='salehost';labels.push({x:p.x,y:p.y+R*2+8,html:far?`Координатор ${S.galaxy} <span class="k">· чат идёт туда</span>`:`${QN()} · Координатор <span class="k">· ${S.data==='empty'?'спит — проснётся на первое сообщение':'работает'}</span>`,cls:'big',act:()=>selectQuasar(far?'here':true)})}}
   drawShip(now,w);drawAim(now);
   renderLabels(labels);
