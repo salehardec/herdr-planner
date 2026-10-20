@@ -12,6 +12,7 @@ import { toast } from '../toast';
 import { Gl } from './Gl';
 import { loadModels, modelList } from './Todo';
 import { AddUniverse } from './AddUniverse';
+import { Coach, FirstRun } from './FirstRun';
 import './dialogs.css';
 
 const gTarget = signal('');
@@ -111,6 +112,8 @@ export function Dialogs(): JSX.Element {
       <AddGalaxy />
       <TodoPopover />
       <AddUniverse />
+      <FirstRun />
+      <Coach />
     </>
   );
 }

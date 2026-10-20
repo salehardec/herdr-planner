@@ -138,4 +138,10 @@ export const en: Record<string, string | string[]> = {
   'addu.gitlabNote': 'GitLab: the board opens PRs only on GitHub, so this repo gets merge.pr false and merge.checks none — merging locally, without a PR.',
   'addu.exists': 'The folder exists and is not empty — pick another name.', 'addu.go': 'Add', 'addu.confirm': 'Sure? once more', 'addu.done': 'Done:',
   'addu.fly': 'Fly there', 'addu.forkOf': 'fork of {o}', 'addu.settings': 'settings',
+  'first.title': 'The Galaxy is empty — add your first universe', 'first.text': 'A universe is a project (a git repository) on the board. Once there is one, the Coordinator and the tasks show up here.',
+  'first.found': 'Git folders found in {dir}:', 'first.none': 'No git folders in {dir} — pick a folder or a repository address.', 'first.add': 'Add the selected ({n})',
+  'first.folder': 'Another folder…', 'first.address': 'Repository address…', 'first.later': 'Later',
+  'coach.title': 'Hint', 'coach.step': 'Step {n} of {total}', 'coach.next': 'Next', 'coach.done': 'Got it', 'coach.skip': 'Skip',
+  'coach.1': 'On the left is the navigator: pick a universe or a task and the ship flies there.', 'coach.2': 'On top is the search (Ctrl+K): it finds tasks, projects, todos and chat messages.',
+  'coach.3': 'On the right is the focus: the request, the agent’s result and the actions. P switches to manual flight.',
 };

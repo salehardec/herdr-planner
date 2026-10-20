@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { chat, galaxyId, searchState, snap, views } from '../store';
 import { api } from '../api';
 import { buildDocs, GROUPS, searchDocs, type Doc } from '../search';
@@ -11,6 +12,8 @@ import { openChat } from '../keys';
 import { openChatAt } from '../chat';
 import { Gl } from './Gl';
 import type { Entity, SearchHit } from '../types';
+import { rows as animRows } from '../anim';
+import { useRef } from 'preact/hooks';
 import './search.css';
 
 interface Row {
@@ -91,6 +94,8 @@ function pathText(r: Row): string {
 export function Search(): JSX.Element {
   const st = searchState.value;
   const list = st.open && st.q.trim() ? rows(st.q) : [];
+  const resRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (st.open && st.q.trim()) animRows(resRef.current, '.sr'); }, [st.open, list.length > 0]);
   const groups = GROUPS.filter((g) => list.some((r) => r.kind === g));
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'ArrowDown') { e.preventDefault(); searchState.value = { ...st, cur: Math.min(list.length - 1, st.cur + 1) }; }
@@ -111,7 +116,7 @@ export function Search(): JSX.Element {
       />
       <span class="kk"><kbd>Ctrl</kbd> <kbd>K</kbd></span>
       {st.open && st.q.trim() !== '' && (
-        <div id="sres" role="listbox" class="sres" onMouseDown={(e) => e.preventDefault()}>
+        <div id="sres" ref={resRef} role="listbox" class="sres" onMouseDown={(e) => e.preventDefault()}>
           {list.length === 0 && <div class="empty">{t('search.none')}</div>}
           {groups.map((g) => (
             <>

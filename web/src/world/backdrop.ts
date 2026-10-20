@@ -32,13 +32,13 @@ export function makeStars(simple: boolean, pal: Palette): Points {
 }
 
 /** Soft spiral texture; `arms` strokes follow the same law as the layout (angle grows with radius). */
-function discTexture(groups: number, pal: Palette, size = 512): CanvasTexture {
+function discTexture(groups: number, pal: Palette, radius: number, size = 512): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   if (g) {
     const half = size / 2;
-    const scale = half / 820; // world units → px
+    const scale = half / (radius + 60); // world units → px
     g.translate(half, half);
     const core = g.createRadialGradient(0, 0, 0, 0, 0, half * 0.5);
     core.addColorStop(0, 'rgba(255,255,255,0.16)');
@@ -51,7 +51,7 @@ function discTexture(groups: number, pal: Palette, size = 512): CanvasTexture {
       const css = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
       for (let pass = 0; pass < 3; pass++) {
         g.beginPath();
-        for (let r = 40; r <= 800; r += 6) {
+        for (let r = 40; r <= radius; r += 6) {
           const theta = (a / arms) * Math.PI * 2 + (r - R_MIN) * 0.0105;
           // Canvas y is down; the world's z is the second axis of the disc.
           const x = Math.cos(theta) * r * scale;
@@ -75,13 +75,13 @@ export class Backdrop {
   private disc: Mesh | null = null;
   private stars: Points | null = null;
 
-  build(groups: number, pal: Palette, simple: boolean): void {
+  build(groups: number, pal: Palette, simple: boolean, bound = 760): void {
     if (this.disc) { this.group.remove(this.disc); (this.disc.material as MeshBasicMaterial).map?.dispose(); (this.disc.material as MeshBasicMaterial).dispose(); this.disc.geometry.dispose(); }
     if (this.stars) { this.group.remove(this.stars); this.stars.geometry.dispose(); (this.stars.material as PointsMaterial).dispose(); }
     this.disc = new Mesh(
-      new PlaneGeometry(1640, 1640),
+      new PlaneGeometry((bound + 60) * 2, (bound + 60) * 2),
       new MeshBasicMaterial({
-        map: discTexture(groups, pal), transparent: true, depthWrite: false, side: DoubleSide,
+        map: discTexture(groups, pal, bound), transparent: true, depthWrite: false, side: DoubleSide,
         blending: pal.mode === 'light' ? NormalBlending : AdditiveBlending, opacity: pal.mode === 'light' ? 0.45 : 0.5,
       }),
     );
@@ -136,12 +136,12 @@ export class FarGalaxies {
   private bridges: { line: Line; a: string; b: string; label: string; mid: Vector3 }[] = [];
 
   /** `labels` are the other galaxies (not the one the scene shows). */
-  build(entries: { label: string; ok: boolean }[], pal: Palette): void {
+  build(entries: { label: string; ok: boolean }[], pal: Palette, radius = R_FAR): void {
     for (const s of this.sprites.values()) { s.sprite.material.map?.dispose(); s.sprite.material.dispose(); this.group.remove(s.sprite); }
     this.sprites.clear();
     entries.forEach((e, i) => {
       const a = (hash(e.label) % 360) / 360 * Math.PI * 2 + i * 0.35;
-      const pos = new Vector3(Math.cos(a) * R_FAR, ((hash(e.label + 'y') % 40) - 20) * 3, Math.sin(a) * R_FAR);
+      const pos = new Vector3(Math.cos(a) * radius, ((hash(e.label + 'y') % 40) - 20) * 3, Math.sin(a) * radius);
       const col = e.ok ? pal.accent.clone().lerp(pal.status.working, 0.5) : pal.muted.clone();
       const sprite = new Sprite(new SpriteMaterial({
         map: spiralTexture(col, e.ok), transparent: true, depthWrite: false,

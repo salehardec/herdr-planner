@@ -90,7 +90,7 @@ function universeNodes(view: GalaxyView, i: NavInput, depth: number, out: NavNod
       (i.selected.kind === 'universe' && i.selected.id === p.name) ||
       (i.selected.kind === 'planet' && tasks.some((x) => x.id === i.selected?.id))
     );
-    const open = isOpen(i.folds, ukey, !!sel || tasks.some((x) => ATTENTION.includes(x.status)));
+    const open = isOpen(i.folds, ukey, !!sel || tasks.some((x) => x.status !== 'done'));
     const lag = p.lag && p.lag.behind > 0 ? `main −${p.lag.behind}` : '';
     out.push({
       key: ukey, depth: d, kind: 'universe', label: p.name, sub: p.key, badge: lag, entity: { kind: 'universe', galaxy: g, id: p.name },

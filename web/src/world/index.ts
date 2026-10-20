@@ -17,7 +17,7 @@ import {
   shipFromCamera, shipQuaternion, stepShip, wheelCruise, type RigState, type ShipState,
 } from './flight';
 import { Labels, type LabelCandidate } from './labels';
-import { computeLayout, normalizeOrigin, QUASAR_R, R_BOUND, type Layout } from './layout';
+import { computeLayout, normalizeOrigin, QUASAR_R, type Layout } from './layout';
 import { Links } from './links';
 import { Nebulae } from './nebulae';
 import { DEFAULT_COLORS, makePalette, type Palette } from './palette';
@@ -130,6 +130,8 @@ export interface World {
   releaseLock(): void;
   resize(): void;
   debug(): Record<string, unknown>;
+  /** Draws the link «to starts after from» as the gesture would (for checks and the menu). */
+  connect(from: string, to: string): void;
   readonly mode: 'auto' | 'manual';
   readonly level: Level;
   readonly universe: string | null;
@@ -221,6 +223,7 @@ export function createWorld(opts: WorldOptions): World {
   /* ── state ── */
   let data: WorldData | null = null;
   let layout: Layout = computeLayout({ id: '', label: '', home: true, ok: true, tasks: [], projects: [], links: [] });
+  const bound = (): number => layout.bound;
   let galaxyId = '';
   let sig = '';
   let universeSig = '';
@@ -301,7 +304,7 @@ export function createWorld(opts: WorldOptions): World {
         universeSig = uSig;
         nebulae.setSimple(simple);
         nebulae.build(layout.universes, pal);
-        backdrop.build(layout.groups.length, pal, simple);
+        backdrop.build(layout.groups.length, pal, simple, layout.bound);
         nebulae.setFocus(focusUniverse);
       }
       const coordMoons: Subagent[] = galaxyId === '' ? (d.coordinator?.subagents ?? []) : [];
@@ -330,7 +333,7 @@ export function createWorld(opts: WorldOptions): World {
     quasar.setCoordinator(d.coordinator);
     quasar.setLimits(d.limits);
     quasarItem = Object.assign(quasarItem, { key: `quasar||${galaxyId}`.replace('||', `|${galaxyId}|`), entity: { kind: 'quasar', galaxy: galaxyId, id: 'quasar' } });
-    far.build(d.others.map((o) => ({ label: o.id, ok: o.ok })), pal);
+    far.build(d.others.map((o) => ({ label: o.id, ok: o.ok })), pal, bound() + 450);
     // Bridges: same project (origin) in this galaxy and another one.
     const mine = new Map(d.view.projects.map((p) => [normalizeOrigin(p.origin), p.name]));
     const bridgeItems = d.bridges.flatMap((b) => {
@@ -417,11 +420,11 @@ export function createWorld(opts: WorldOptions): World {
       return d.pose;
     }
     if (d.kind === 'overview') {
-      out.rig = { focus: new Vector3(), yaw: keepYaw, pitch: 0.62, dist: 950 };
+      out.rig = { focus: new Vector3(), yaw: keepYaw, pitch: 0.62, dist: Math.max(950, bound() * 1.3) };
       out.follow = null; out.enter = null; out.leave = true;
     } else if (d.kind === 'far') {
       const g = far.sprites.get(d.galaxy);
-      const p = g ? g.pos.clone() : new Vector3(R_BOUND + 300, 0, 0);
+      const p = g ? g.pos.clone() : new Vector3(bound() + 300, 0, 0);
       out.rig = { focus: p, yaw: Math.atan2(p.x, p.z) + 0.1, pitch: 0.18, dist: 420 };
       out.follow = null; out.enter = null; out.leave = true;
     } else {
@@ -679,7 +682,7 @@ export function createWorld(opts: WorldOptions): World {
       mx: mouseDX, my: mouseDY,
     };
     mouseDX = 0; mouseDY = 0;
-    const r = stepShip(shipS, input, dt, { sensitivity: sens, invertY });
+    const r = stepShip(shipS, input, dt, { sensitivity: sens, invertY, bound: bound() });
     camera.position.copy(shipS.pos);
     shipQuaternion(shipS, tmpQ);
     camera.quaternion.copy(tmpQ);
@@ -1092,7 +1095,7 @@ export function createWorld(opts: WorldOptions): World {
     land() {
       // Emerge from the warp at the edge of the new galaxy and glide to its overview.
       setFocusUniverse(null);
-      const edge = new Vector3(0, 220, R_BOUND * 1.25);
+      const edge = new Vector3(0, 220, bound() * 1.25);
       camera.position.copy(edge);
       camera.lookAt(0, 0, 0);
       return flyTo({ kind: 'overview' });
@@ -1153,6 +1156,7 @@ export function createWorld(opts: WorldOptions): World {
         project: (id: string) => { const p = bodies.positionOf(id); return p ? projectPoint(p) : null; },
       };
     },
+    connect(from, to) { if (from && to && from !== to) hooks.onConnect(from, to); },
     get mode() { return mode; },
     get level() { return level; },
     get universe() { return focusUniverse; },
@@ -1170,6 +1174,6 @@ function noWorld(hooks: WorldHooks): World {
     setDropTarget() {}, setSensitivity() {}, setMode() {}, flyTo: () => none, leaveNebula: () => none, land: () => none,
     cameraState: () => ({ mode: 'auto', universe: null, rig: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, dist: 0 }, ship: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, follow: null, galaxy: '' }),
     restoreCamera: () => none, entityAt: () => null, screenOf: () => null, zoomBy() {}, orbitBy() {}, requestRender() {},
-    releaseLock() {}, resize() {}, debug: () => ({ webgl: false }), mode: 'auto', level: 'galaxy', universe: null, locked: false, flying: false,
+    releaseLock() {}, resize() {}, connect() {}, debug: () => ({ webgl: false }), mode: 'auto', level: 'galaxy', universe: null, locked: false, flying: false,
   };
 }

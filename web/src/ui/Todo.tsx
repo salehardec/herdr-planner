@@ -10,6 +10,7 @@ import { todoHighlight } from './Search';
 import { addDialogs } from '../dialogs';
 import { getWorld } from '../nav';
 import type { TodoItem } from '../types';
+import { drawerItems } from '../anim';
 import './todo.css';
 
 /** The id of the item being dragged (from the list into the world, or inside the list). */
@@ -24,6 +25,7 @@ export function Todo(): JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
   const tasks = currentView.value.tasks.filter((x) => x.status !== 'done');
 
+  useEffect(() => { if (open) drawerItems(listRef.current); }, [open]);
   useEffect(() => {
     const hl = todoHighlight.value;
     if (hl) listRef.current?.querySelector(`[data-todo="${CSS.escape(hl)}"]`)?.scrollIntoView({ block: 'center' });

@@ -8,7 +8,6 @@ import { hash } from '../util/format';
 
 export const QUASAR_R = 14;
 export const R_MIN = 140;
-export const ARM_STEP = 30;
 export const QUIET_R0 = 520;
 export const R_BOUND = 760;
 export const R_FAR = 1150;
@@ -52,6 +51,8 @@ export interface Layout {
   /** Planet id → universe + planet layout. */
   positions: Map<string, { u: UniverseLayout; p: PlanetLayout }>;
   groups: string[];
+  /** Radius of the Galaxy's boundary: the ship turns back there. Grows with the number of universes. */
+  bound: number;
 }
 
 export function groupOf(p: Project): string {
@@ -92,12 +93,16 @@ export function computeLayout(view: GalaxyView, opts: { showQuiet?: boolean } = 
   const universes: UniverseLayout[] = [];
   const positions = new Map<string, { u: UniverseLayout; p: PlanetLayout }>();
 
-  // Busy universes first (closest to the Quasar), per group along its arm.
-  const perGroupRank = new Map<string, number>();
+  // Busy universes first (closest to the Quasar), each along its group's arm; quiet ones on the outer ring.
+  // Every nebula takes the first free place (no overlap), so 50 of them still make an orderly spiral.
   const live = (name: string): Task[] => (byRepo.get(name) ?? []).filter((t) => t.status !== 'done');
   const ordered = all.slice().sort((a, b) => live(b.name).length - live(a.name).length || a.name.localeCompare(b.name));
-  let quietSeq = 0;
   const arms = Math.max(1, groups.length);
+  const placed: { x: number; z: number; r: number }[] = [];
+  const GAP = 16;
+  const free = (x: number, z: number, r: number): boolean => placed.every((p) => Math.hypot(p.x - x, p.z - z) >= p.r + r + GAP);
+  const armFirst = new Map<string, number>();
+  let quietSeq = 0;
 
   for (const proj of ordered) {
     const list = (byRepo.get(proj.name) ?? []).slice().sort((x, y) => x.n - y.n);
@@ -107,21 +112,6 @@ export function computeLayout(view: GalaxyView, opts: { showQuiet?: boolean } = 
     if (quiet && !showQuiet) continue;
     const group = groupOf(proj);
     const gi = groups.indexOf(group);
-    let center: { x: number; y: number; z: number };
-    if (!quiet) {
-      const k = perGroupRank.get(group) ?? 0;
-      perGroupRank.set(group, k + 1);
-      const r = R_MIN + k * ARM_STEP;
-      const base = (gi / arms) * Math.PI * 2;
-      const a = base + (r - R_MIN) * 0.0105 + ((hash(proj.name) % 21) - 10) / 400;
-      center = { x: Math.cos(a) * r, y: ((hash(proj.name + 'y') % 21) - 10) * 0.9, z: Math.sin(a) * r };
-    } else {
-      // Quiet universes: the outer ring, spread by the golden angle, smaller.
-      const q = quietSeq++;
-      const a = q * 2.399963 + (gi / arms) * 0.7;
-      const r = QUIET_R0 + (q % 5) * 28 + ((hash(proj.name) % 17) - 8);
-      center = { x: Math.cos(a) * r, y: ((hash(proj.name + 'y') % 21) - 10) * 1.4, z: Math.sin(a) * r };
-    }
     const planets: PlanetLayout[] = [];
     liveList.forEach((t, i) => {
       const orbit = Math.floor(i / SLOTS);
@@ -136,6 +126,31 @@ export function computeLayout(view: GalaxyView, opts: { showQuiet?: boolean } = 
     });
     const outer = planets.reduce((m, p) => Math.max(m, p.radius), 0);
     const radius = Math.max(quiet ? 12 : 20, outer + 9);
+    let center: { x: number; y: number; z: number } | null = null;
+    const yOff = ((hash(proj.name + 'y') % 21) - 10) * (quiet ? 1.4 : 0.9);
+    if (!quiet) {
+      const base = (gi / arms) * Math.PI * 2;
+      const lanes = [0, 1, -1, 2, -2];
+      let r = armFirst.get(group) ?? R_MIN;
+      search: for (let step = 0; step < 400; step++, r += 6) {
+        for (const lane of lanes) {
+          const a = base + (r - R_MIN) * 0.0105 + (lane * (radius + GAP + 22)) / Math.max(120, r);
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (free(x, z, radius)) { center = { x, y: yOff, z }; armFirst.set(group, Math.max(armFirst.get(group) ?? R_MIN, r - 40)); break search; }
+        }
+      }
+    } else {
+      const q = quietSeq++;
+      let r = QUIET_R0;
+      for (let k = 0; k < 800 && !center; k++) {
+        const a = (q + k * 0.37) * 2.399963 + (gi / arms) * 0.7;
+        const rr = r + Math.floor(k / 12) * 22;
+        const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        if (free(x, z, radius)) center = { x, y: yOff, z };
+      }
+    }
+    if (!center) center = { x: QUIET_R0 + placed.length * 9, y: yOff, z: 0 };
+    placed.push({ x: center.x, z: center.z, r: radius });
     doneList.forEach((t, i) => {
       const jitter = (((hash(t.id) % 40) - 20) / 360) * Math.PI * 2;
       planets.push({
@@ -155,7 +170,9 @@ export function computeLayout(view: GalaxyView, opts: { showQuiet?: boolean } = 
     for (const p of planets) positions.set(p.id, { u, p });
   }
   const byName = new Map(universes.map((u) => [u.name, u]));
-  return { universes, byName, positions, groups };
+  const extent = universes.reduce((m, u) => Math.max(m, Math.hypot(u.center.x, u.center.z) + u.radius), 0);
+  const bound = Math.max(R_BOUND, Math.ceil((extent + 120) / 20) * 20);
+  return { universes, byName, positions, groups, bound };
 }
 
 /** Where a planet is at `time` seconds. Orbits turn slowly; the belt of done planets turns slower. */

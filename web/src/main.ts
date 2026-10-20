@@ -13,11 +13,12 @@ import {
 import { connect, onState } from './api';
 import { setLang, lang, t } from './i18n';
 import { createWorld } from './world';
-import { clearStack, getWorld, navigateTo, setWorld } from './nav';
-import { installKeys } from './keys';
+import { clearStack, getWorld, goHome, goOverview, navigateTo, openRequest, setWorld, enterGalaxy, back } from './nav';
+import { escape, installKeys, setMode } from './keys';
 import { connectTasks } from './actions';
 import { installTodoDnD } from './ui/Todo';
 import { toast } from './toast';
+import { warpSound } from './sound';
 import { firstSentence } from './util/format';
 import { Status } from './types';
 import type { Snapshot } from './types';
@@ -61,7 +62,7 @@ h2.onHover = (e) => { hover.value = e; };
 h2.onLevel = (l, u) => { level.value = l; universe.value = u; };
 h2.onEdge = (v) => { edge.value = v; };
 h2.onLock = (v) => { locked.value = v; };
-h2.onFlight = (phase, target) => { flight.value = { phase, target }; };
+h2.onFlight = (phase, target) => { flight.value = { phase, target }; if (phase === 'warp') warpSound(); };
 h2.onAim = (e, hold) => { aim.value = { entity: e, hold }; };
 h2.onSpeed = (now, cruise) => { speed.value = { now, cruise }; };
 h2.onMode = (m) => { mode.value = m; };
@@ -189,4 +190,6 @@ w.plannerDebug = () => ({
   requests: requests.value.length, answered: [...answered.value], link: linkStatus.value, flight: flight.value, simple: simple.value,
 });
 w.setLang = setLang;
+/* the page's own commands, for the checks */
+w.planner = { navigateTo, goHome, goOverview, openRequest, enterGalaxy, escape, back, setMode, connectTasks: (a: string, b: string) => connectTasks(a, b, galaxyId.value) };
 void getWorld; void clearStack;
