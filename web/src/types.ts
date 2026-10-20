@@ -256,6 +256,8 @@ export interface Snapshot {
 
 /** One galaxy as the world draws it: the machine's board, home or distant. */
 export interface GalaxyView {
+  /** `''` for this machine, otherwise the machine's label. */
+  id: string;
   label: string;
   home: boolean;
   ok: boolean;

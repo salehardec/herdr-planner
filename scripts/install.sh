@@ -154,7 +154,7 @@ setup_env() {
   if [ -f "$0" ] && [ -f "$(dirname "$0")/../Cargo.toml" ]; then
     src_root=$(cd "$(dirname "$0")/.." && pwd)
   fi
-  work=; ver=; rel=; bin_src=; mise_bin=; hp_found=
+  ver=; rel=; bin_src=; mise_bin=
   planner_changed=0; unit_changed=0; omarchy=0; shell_reload=0
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have omarchy-shell; then shell_reload=1; fi
   hypr_key=$key_arg
@@ -254,7 +254,7 @@ hp_bin() {
 }
 hp_version() {
   h=$(hp_bin) || return 1
-  "$h" version 2>/dev/null | head -n 1
+  "$h" version 2>/dev/null | head -n 1 | sed 's/^herdr-projects //'
 }
 bin_version() { "$bin" --version 2>/dev/null | awk '{print $2}'; }
 sha256_of() {
@@ -338,9 +338,12 @@ find_mise() {
   mise_bin=$(command -v mise 2>/dev/null || true)
   if [ -z "$mise_bin" ] && [ -x "$HOME/.local/bin/mise" ]; then mise_bin=$HOME/.local/bin/mise; fi
 }
+# mise where prints the install folder of the tool; a tool that is not installed has none.
 mise_has_herdr() {
   find_mise
-  [ -n "$mise_bin" ] && "$mise_bin" where github:herdrdev/herdr >/dev/null 2>&1
+  [ -n "$mise_bin" ] || return 1
+  p=$("$mise_bin" where github:herdrdev/herdr 2>/dev/null) || return 1
+  [ -n "$p" ] && [ -d "$p" ]
 }
 path_block() { # file
   if [ -f "$1" ] && grep -qF -- "$path_begin" "$1"; then res "PATH для login shell уже в $1"; return 0; fi
@@ -777,6 +780,10 @@ shell_install() {
   p=$(port)
   if [ "$p" = 7117 ]; then p=0; fi
   r=$(shell_edit "$filter_add" --argjson port "$p") || { res "не удалось изменить $shell_json"; return 0; }
+  case "$r" in
+    same) r="уже на месте" ;;
+    *) r="добавлен в раскладку бара" ;;
+  esac
   res "значок в панели: $r ($plugin_dir)"
   if [ "$shell_reload" -eq 1 ]; then omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true; fi
 }
@@ -1035,6 +1042,7 @@ do_tls() {
 }
 
 main() {
+  work=
   trap cleanup EXIT
   trap 'exit 1' INT TERM
   parse_args "$@"

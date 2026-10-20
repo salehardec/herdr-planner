@@ -82,7 +82,7 @@ stub mise <<'EOF'
 echo "$*" >>"$ST/mise.log"
 case "$*" in
   --version) echo "2026.10.1" ;;
-  "where github:herdrdev/herdr") [ -e "$ST/managed" ] || exit 1; echo "$ST/managed" ;;
+  "where github:herdrdev/herdr") [ -e "$ST/managed" ] || exit 1; echo "$ST" ;;
   "use -g github:herdrdev/herdr@latest") echo 0.9.4 >"$ST/herdr-ver"; : >"$ST/managed" ;;
   "use -g github:herdrdev/herdr@"*) echo "${*##*@}" >"$ST/herdr-ver"; : >"$ST/managed" ;;
   "upgrade github:herdrdev/herdr") echo 0.9.4 >"$ST/herdr-ver"; : >"$ST/managed" ;;
@@ -234,6 +234,7 @@ has "$LAST" '(dry-run)' || fail "dry-run must mark what it would do"
 [ ! -e "$ST/pacman.log" ] || fail "dry-run must not run a package manager"
 if [ -e "$ST/mise.log" ] && grep -q 'use -g' "$ST/mise.log"; then fail "dry-run must not install herdr"; fi
 ok "--dry-run prints the seven steps and changes nothing"
+[ -z "${CHECK_INSTALL_VERBOSE:-}" ] || cat "$LAST"
 
 # 2. the first install: planner from the release, herdr through mise, service, Omarchy bits.
 inst install --yes --version "v$V1" || fail "first install"
@@ -254,6 +255,7 @@ check "first install: no config without a password" test ! -e "$CFG"
 check "first install: the far galaxy hint" has "$LAST" 'herdr machine add '
 check "first install: the summary has the planner version" has "$LAST" "herdr-planner    $V1"
 check "first install: seven steps" test "$(grep -c '^\[[1-7]/7\] ' "$LAST")" -eq 7
+[ -z "${CHECK_INSTALL_VERBOSE:-}" ] || cat "$LAST"
 ok "first install: planner, herdr, plugin, service, Omarchy bits, summary"
 
 # 3. the same version again: already installed, the tree unchanged, the service not restarted.
@@ -332,6 +334,104 @@ inst install --no-herdr --no-plugin --no-service || fail "install without a term
 has "$LAST" 'вход без пароля' || fail "no terminal, no flags: say there is no password"
 check "no terminal, no flags: no config" test ! -e "$CFG"
 ok "login: flags write a hash, no terminal means no password"
+
+# 8b. questions on a terminal: a pseudo-terminal answers them (missing packages, then the login).
+rm -f "$EX/git" "$EX/ssh" "$ST/pacman.log" "$CFG"
+python3 -I - "$T" "$PATHX" "$H" "$REPO" tty-packages <<'PY' || fail "terminal: packages question"
+import os, pty, select, sys, time
+T, PATHX, H, REPO, mode = sys.argv[1:6]
+env = {"HOME": H, "PATH": PATHX, "SHELL": "/bin/sh", "TMPDIR": T + "/tmp", "LC_ALL": "C.UTF-8",
+       "XDG_CONFIG_HOME": H + "/.config", "XDG_DATA_HOME": H + "/.local/share",
+       "XDG_CACHE_HOME": H + "/.cache", "XDG_STATE_HOME": H + "/.local/state",
+       "HERDR_PLANNER_RELEASES": "file://" + T + "/rel", "TERM": "dumb"}
+if mode == "tty-packages":
+    args = ["install", "--no-herdr", "--no-plugin", "--no-service"]
+    answers = [("Поставить через pacman", "y\n"), ("Открыть доступ с других машин", "n\n")]
+else:
+    args = ["install", "--no-herdr", "--no-plugin", "--no-service"]
+    answers = [("Открыть доступ с других машин", "y\n"), ("Логин [herdr]", "me\n"),
+               ("Пароль:", "pw-one\n"), ("Ещё раз:", "pw-one\n"), ("Адрес для входа [0.0.0.0]", "\n")]
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(REPO)
+    os.execve("/bin/sh", ["/bin/sh", "scripts/install.sh"] + args, env)
+buf = b""
+deadline = time.time() + 90
+while answers and time.time() < deadline:
+    r, _, _ = select.select([fd], [], [], 0.2)
+    if r:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        buf += data
+    if answers[0][0].encode() in buf:
+        os.write(fd, answers[0][1].encode())
+        answers.pop(0)
+        buf = b""
+status = 1
+while time.time() < deadline:
+    done, st = os.waitpid(pid, os.WNOHANG)
+    if done:
+        status = os.waitstatus_to_exitcode(st) if hasattr(os, "waitstatus_to_exitcode") else os.WEXITSTATUS(st)
+        break
+    try:
+        os.read(fd, 4096)
+    except OSError:
+        pass
+    time.sleep(0.1)
+sys.exit(0 if not answers and status == 0 else 1)
+PY
+check "terminal: the packages question was asked and answered" grep -q 'git openssh' "$ST/pacman.log"
+rm -f "$ST/pacman.log"
+python3 -I - "$T" "$PATHX" "$H" "$REPO" tty-login <<'PY' || fail "terminal: login questions"
+import os, pty, select, sys, time
+T, PATHX, H, REPO, mode = sys.argv[1:6]
+env = {"HOME": H, "PATH": PATHX, "SHELL": "/bin/sh", "TMPDIR": T + "/tmp", "LC_ALL": "C.UTF-8",
+       "XDG_CONFIG_HOME": H + "/.config", "XDG_DATA_HOME": H + "/.local/share",
+       "XDG_CACHE_HOME": H + "/.cache", "XDG_STATE_HOME": H + "/.local/state",
+       "HERDR_PLANNER_RELEASES": "file://" + T + "/rel", "TERM": "dumb"}
+args = ["install", "--no-herdr", "--no-plugin", "--no-service"]
+answers = [("Открыть доступ с других машин", "y\n"), ("Логин [herdr]", "me\n"),
+           ("Пароль:", "pw-one\n"), ("Ещё раз:", "pw-one\n"), ("Адрес для входа [0.0.0.0]", "\n")]
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(REPO)
+    os.execve("/bin/sh", ["/bin/sh", "scripts/install.sh"] + args, env)
+buf = b""
+deadline = time.time() + 90
+while answers and time.time() < deadline:
+    r, _, _ = select.select([fd], [], [], 0.2)
+    if r:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        buf += data
+    if answers[0][0].encode() in buf:
+        os.write(fd, answers[0][1].encode())
+        answers.pop(0)
+        buf = b""
+status = 1
+while time.time() < deadline:
+    done, st = os.waitpid(pid, os.WNOHANG)
+    if done:
+        status = os.WEXITSTATUS(st)
+        break
+    try:
+        os.read(fd, 4096)
+    except OSError:
+        pass
+    time.sleep(0.1)
+sys.exit(0 if not answers and status == 0 else 1)
+PY
+check "terminal: login asked, password typed twice, address defaulted" [ "$(cfg_get user)" = me ]
+check "terminal: address is 0.0.0.0 by default" [ "$(cfg_get listen)" = 0.0.0.0 ]
+check "terminal: the password is hashed" grep -q '^password_hash = "\$argon2id\$' "$CFG"
 
 # 9. TLS paths land in the same config.
 inst tls --cert "$T/cert.pem" --key "$T/key.pem" || fail "tls"
