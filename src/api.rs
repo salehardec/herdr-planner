@@ -80,6 +80,8 @@ pub async fn models_api(State(app): State<Shared>, Query(q): Query<ModelsQuery>)
 #[derive(Deserialize)]
 pub struct TranslateBody {
     text: String,
+    /// `ru` (default) or `en`: the language of the page.
+    to: Option<String>,
 }
 
 /// `POST /api/translate`: the text in Russian, by a model on this machine.
@@ -91,7 +93,7 @@ pub async fn translate_api(
     if !same_origin(&headers) {
         return error(StatusCode::FORBIDDEN, "cross-origin request refused");
     }
-    match translate::translate(&app.cfg, &body.text).await {
+    match translate::translate(&app.cfg, &body.text, body.to.as_deref().filter(|t| *t == "en").unwrap_or("ru")).await {
         Ok(text) => Json(json!({"ok": true, "text": text})).into_response(),
         Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({"ok": false, "error": e}))).into_response(),
     }
