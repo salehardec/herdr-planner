@@ -35,6 +35,12 @@ pub struct AppConfig {
     pub password_hash: String,
     pub tls_cert: Option<PathBuf>,
     pub tls_key: Option<PathBuf>,
+    /// Who translates answers for the page: `claude/<model>` (default) or `omp/<model>`.
+    pub translator: String,
+    /// The ssh program used to reach other machines (`HERDR_PLANNER_SSH` overrides, for checks).
+    pub ssh_bin: String,
+    /// Where a repository added by address is cloned (`~/Projects`).
+    pub projects_dir: PathBuf,
 }
 
 pub fn home() -> PathBuf {
@@ -75,6 +81,9 @@ struct FileConfig {
     password_hash: Option<String>,
     tls_cert: Option<String>,
     tls_key: Option<String>,
+    translator: Option<String>,
+    ssh_bin: Option<String>,
+    projects_dir: Option<String>,
 }
 
 fn parse_file(text: &str) -> FileConfig {
@@ -153,6 +162,20 @@ impl AppConfig {
             password_hash: file.password_hash.unwrap_or_default(),
             tls_cert,
             tls_key,
+            translator: file
+                .translator
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "claude/claude-haiku-5-5".to_string()),
+            ssh_bin: env::var("HERDR_PLANNER_SSH")
+                .ok()
+                .filter(|v| !v.is_empty())
+                .or(file.ssh_bin.filter(|v| !v.trim().is_empty()))
+                .unwrap_or_else(|| "ssh".to_string()),
+            projects_dir: file
+                .projects_dir
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| expand_home(&v))
+                .unwrap_or_else(|| home().join("Projects")),
         }
     }
 

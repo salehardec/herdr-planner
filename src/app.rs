@@ -75,6 +75,9 @@ pub struct TodoItem {
     pub id: String,
     pub text: String,
     pub at: u64,
+    /// Whom the item is addressed to: empty, `quasar` or a task id.
+    #[serde(default)]
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

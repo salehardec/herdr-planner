@@ -891,6 +891,7 @@ async fn api_action(
                 id,
                 text,
                 at: now_ms(),
+                to: String::new(),
             });
             let todo = snap.todo.clone();
             drop(snap);
