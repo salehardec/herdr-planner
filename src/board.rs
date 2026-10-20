@@ -115,6 +115,21 @@ pub struct Task {
     pub archived: bool,
     /// The board commands the page may offer.
     pub actions: Vec<&'static str>,
+    /// From the task's own record (`taskmeta`): when it was made (ms), its text,
+    /// the agent and model, the session, the checkout and when the agent left.
+    pub created: u64,
+    pub description: String,
+    pub worker_agent: String,
+    pub model: String,
+    pub session: String,
+    pub worktree: String,
+    pub exited_at: u64,
+    /// The project's key (`PLN`).
+    pub key: String,
+    /// Sub-agents of the task's agent, newest first.
+    pub subagents: Vec<crate::subagents::Subagent>,
+    /// Why there is no sub-agent data, when that is the honest answer.
+    pub subagents_note: String,
 }
 
 impl Default for Status {

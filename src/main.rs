@@ -9,8 +9,18 @@ mod auth;
 mod board;
 mod config;
 mod coordinator;
+mod db;
+mod events;
+mod gitlag;
 mod history;
+mod machines;
+mod models;
+mod search;
 mod server;
+mod subagents;
+mod taskmeta;
+mod translate;
+mod watch;
 mod theme;
 mod usage;
 
