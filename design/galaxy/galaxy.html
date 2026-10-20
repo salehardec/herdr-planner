@@ -785,7 +785,7 @@ function tree(){
     if(!open||g.ok===false)continue;
     const GP=g.here?PROJECTS:FAR_PROJECTS,GT=g.here?TASKS:FTASKS,cur=g.id===S.galaxy;
     if(g.here){row(1,'q','◉',`${QN()} · Координатор <span class="meta">${S.data==='empty'?'спит':'работает'}</span>`,'',sel.quasar&&!sel.m);
-    (S.data==='empty'?[]:QUASAR.subs).forEach(m=>row(2,'qm:'+m.id,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · идёт ${m.min} мин</span>`,'',sel.m===m))}
+    (S.data==='empty'?[]:QUASAR.subs).forEach(m=>row(2,'qm:'+m.id,'↳',`<span title="${roleHint(m.role)}">субагент ${m.role}</span> <span class="meta">· «${esc(m.title)}» · идёт ${m.min} мин</span>`,'',sel.m===m))}
     else row(1,'g:'+g.id,'◉',`Координатор ${g.label} <span class="meta">чат идёт туда</span>`);
     const GPs=[...GP].sort((a,b)=>(!!a.quiet-!!b.quiet));const qn=GP.filter(p=>p.quiet).length,qk='qf:'+g.id,qopen=fold(qk,qn<6);
     for(const pr of GPs){if(pr.quiet&&pr===GPs.find(x=>x.quiet))row(1,qk,qopen?'▾':'▸',`Тихие вселенные <span class="meta">(${qn})</span>`);if(pr.quiet&&!qopen)continue;const pk=`p:${pr.id}:${g.id}`;const po=fold(pk,cur&&pr.id===S.nebula);const pl=GT.filter(t=>t.repo===pr.id);
@@ -795,7 +795,7 @@ function tree(){
       for(const[d,ts]of Object.entries(groups)){const dk=`d:${g.id}~${pr.id}:${d}`;const dopen=fold(dk,d==='Сегодня');row(2,dk,dopen?'▾':'▸',`${d} <span class="meta">(${ts.length})</span>`);
         if(!dopen)continue;
         for(const t of ts){row(3,'t:'+t.id,'',`<span class="dot s-${t.st}"></span><b>${t.tag}</b> <span>${esc(t.title)}</span> <span class="meta">· ${STAT[t.st]}</span>`,t.st==='done'?'done':'',sel.t===t&&!sel.m);
-          (t.subs||[]).forEach(m=>row(4,`m:${t.id}:${m.id}`,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · ${m.state==='quiet'?'затих':'идёт '+m.min+' мин'}</span>`,m.state==='quiet'?'done':'',sel.m===m))}}}
+          (t.subs||[]).forEach(m=>row(4,`m:${t.id}:${m.id}`,'↳',`<span title="${roleHint(m.role)}">субагент ${m.role}</span> <span class="meta">· «${esc(m.title)}» · ${m.state==='quiet'?'затих':'идёт '+m.min+' мин'}</span>`,m.state==='quiet'?'done':'',sel.m===m))}}}
     row(1,'addu:'+g.id,'',`+ Добавить вселенную в ${g.label}…`,'add');}
   out.push(`<div class="ti add" data-k="add" style="padding-left:20px">+ Добавить галактику…</div>`);
   $('tree').innerHTML=out.join('');$('navn').textContent=`${gTasks().length} задач · ${S.galaxy}`;
@@ -819,6 +819,9 @@ function addGalaxy(el){const r=el.getBoundingClientRect();openPop(r.right+8,r.to
  <button class="btn primary" id="ga">Открыть терминал: herdr machine add</button>`);
  const b=$('ga');b.onclick=()=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Точно? Нажми ещё раз';return}closePop();toast('Открыт терминал: подтверди там herdr machine add me@nas.lan --label nas')}}
 
+// тип субагента (как его называет программа) → что это значит
+const ROLE={Explore:'разведчик: ищет и читает код, ничего не меняет',Plan:'планировщик: составляет план, ничего не меняет','general-purpose':'помощник общего назначения',reviewer:'ревьюер: проверяет изменения',Backup:'помощник omp'};
+const roleHint=r=>ROLE[r]||'помощник агента';
 function forkBlock(pr){const f=pr.fork||pr.research;if(!f&&!pr.gitlab)return'';const mr=f&&f.kind==='GitLab'?'MR':'PR';
   return `<h3>${pr.fork?'Форк':pr.research?'Только изучаю':'Хостинг'}</h3>
    ${f?`<div class="row"><span class="chip">${pr.fork?'форк':'клон без записи'} ← ${f.up}</span><span class="chip" style="${f.behind?'color:var(--c-yellow);border-color:var(--c-yellow)':''}">upstream ${f.behind?'+'+f.behind:'вровень'}</span><span class="chip">${f.kind}</span>${pr.research?'<span class="chip">research.only</span>':''}</div>
@@ -829,6 +832,7 @@ function focus(){
   const f=$('focus'),sel=S.sel;f.classList.toggle('off',!sel||$('todo').classList.contains('open'));if(!sel)return;
   let h='';
   if(sel.m){const m=sel.m,t=sel.t;h=`<div class="dim">спутник-субагент · ${m.kind}</div><h2>${esc(m.role)} · «${esc(m.title)}»</h2>
+   <p class="dim" style="margin:2px 0 8px">Субагент — помощник, которого ${t?'агент задачи':'Координатор'} запустил на подзадачу. ${esc(m.role)} — ${roleHint(m.role)}. Когда закончит, спутник погаснет.</p>
    <div class="row"><span class="chip">${m.state==='running'?'работает':m.state==='quiet'?'затих':'завершён'}</span><span class="chip">идёт ${m.min} мин</span><span class="chip">${t?t.agent:'Координатор'}</span></div>
    <h3>Что делает</h3><div class="closing">${esc(m.doing)}</div>
    <h3>Итог</h3><div class="closing dim">Ещё работает — итог появится, когда закончит.</div>
@@ -839,7 +843,7 @@ function focus(){
    ${t.ask?`<h3>Запрос к тебе</h3><div class="req">${esc(t.ask.q)}<div class="opts">${t.ask.opts.map((o,i)=>`<button class="btn" data-ask="${i}">${esc(o)}</button>`).join('')}</div></div>`:''}
    <h3>Итог агента</h3>${t.closing?`<div class="closing" id="cl">${esc(sel.ru?t.closingRu:t.closing)}</div><div class="row" style="margin-top:6px">${tr?`<button class="btn" id="tr">Перевести на русский</button><span class="dim">текст на английском</span>`:`<button class="btn" id="tro">оригинал</button><span class="dim">перевод · claude-haiku-5-5</span>`}</div>`:'<div class="closing dim">Агент ещё работает.</div>'}
    ${t.subs?`<h3>Субагенты · ${t.subs.length}</h3>`+t.subs.map(m=>`<div class="moonl" data-moon="${m.id}"><span>${m.role} · «${esc(m.title)}»</span><span class="dim">${m.state==='quiet'?'затих':m.min+' мин'}</span></div>`).join(''):''}
-   <h3>Действия</h3><div class="row"><button class="btn">Сказать агенту</button><button class="btn">Экран агента</button><button class="btn">yazi</button>${t.st==='ready'?'<button class="btn primary" data-arm>Одобрить</button>':''}</div>`}
+   <h3>Действия</h3><div class="row"><button class="btn" data-do="tell" title="написать агенту этой задачи">Сказать агенту</button><button class="btn" data-do="screen" title="открыть терминал агента в herdr">Экран агента</button><button class="btn" data-do="yazi" title="файлы задачи в файловом менеджере yazi">Файлы (yazi)</button>${t.st==='ready'?'<button class="btn primary" data-arm>Одобрить</button>':''}</div>`}
   else if(sel.u){const pr=sel.u,pl=planetsOf(pr.id);
    h=`<div class="dim">вселенная-проект</div><h2>${pr.id} · ${pr.key}</h2><div class="row">${STAGES.map(s=>`<span class="chip">${s[1]} ${pl.filter(t=>s[2].includes(t.st)).length}</span>`).join('')}</div>
    <h3>Главная ветка и клоны</h3><table class="lag"><tr><th>Галактика</th><th>main</th><th>origin</th></tr><tr><td>${S.galaxy}</td><td>${pr.lag?(S.galaxy==='salehost'?'a1c9e4f':'77d02b1'):'—'}</td><td>${pr.lag&&pr.lag.behind?`<span style="color:var(--c-yellow)">−${pr.lag.behind}</span>`:pr.lag&&pr.lag.ahead?`впереди +${pr.lag.ahead}`:pr.lag?'вровень':'неизвестно'}</td></tr>${S.galaxy==='salehost'&&pr.bridge?`<tr><td>vm-a</td><td>77d02b1</td><td>впереди +3</td></tr>`:S.galaxy==='vm-a'&&pr.id==='herdr-planner'?`<tr><td>salehost</td><td>a1c9e4f</td><td><span style="color:var(--c-yellow)">−3</span></td></tr>`:''}</table>
@@ -855,6 +859,12 @@ function focus(){
   $('fbody').innerHTML=h;
 }
 $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-go],[data-moon],[data-qm]');if(!b)return;
+  if(b.dataset.do){const t=S.sel.t,far=t.g;
+    if(b.dataset.do==='tell'){const box=$('fbody').querySelector('#tellbox');if(box){box.querySelector('textarea').focus();return}
+      b.closest('.row').insertAdjacentHTML('afterend',`<div id="tellbox" style="margin-top:8px"><textarea placeholder="Что сказать агенту ${t.tag}? Enter — отправить" style="width:100%;height:56px;resize:vertical;border:1px solid var(--pl-line);background:var(--pl-tile);border-radius:6px;padding:6px 8px"></textarea><div class="dim" style="font-size:11px">уйдёт как <code>herdr-projects tell ${t.tag} …</code>${far?' на '+far:''}</div></div>`);
+      const ta=$('tellbox').querySelector('textarea');ta.focus();ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&ta.value.trim()){e.preventDefault();toast(`tell ${t.tag} — «${ta.value.trim()}»`);$('tellbox').remove()}};return}
+    if(b.dataset.do==='screen')return toast(far?`Экран агента на ${far} отсюда недоступен — открой herdr на той машине`:`Herdr: фокус на вкладку агента ${t.tag} (терминал, где он работает)`);
+    if(b.dataset.do==='yazi')return toast(far?`Папка на ${far}: ~/Projects/${t.repo} — yazi отсюда недоступен`:`Открыт yazi в папке задачи ${t.tag} (её worktree)`)}
   if(b.id==='tr'){const cl=$('cl');cl.classList.add('loading');b.textContent='перевожу…';b.disabled=true;setTimeout(()=>{S.sel.ru=true;focus()},700);return}
   if(b.id==='tro'){S.sel.ru=false;return focus()}
   if(b.dataset.go)return b.dataset.go==='q'?selectQuasar():selectTask([...TASKS,...FTASKS].find(t=>t.id===b.dataset.go));
