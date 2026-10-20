@@ -869,7 +869,7 @@ $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-g
       b.closest('.row').insertAdjacentHTML('afterend',`<div id="tellbox" style="margin-top:8px"><textarea placeholder="Что сказать агенту ${t.tag}? Enter — отправить" style="width:100%;height:56px;resize:vertical;border:1px solid var(--pl-line);background:var(--pl-tile);border-radius:6px;padding:6px 8px"></textarea><div class="dim" style="font-size:11px">уйдёт как <code>herdr-projects tell ${t.tag} …</code>${far?' на '+far:''}</div></div>`);
       const ta=$('tellbox').querySelector('textarea');ta.focus();ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&ta.value.trim()){e.preventDefault();toast(`tell ${t.tag} — «${ta.value.trim()}»`);$('tellbox').remove()}};return}
     if(b.dataset.do==='screen')return toast(far?`Открыт терминал: herdr --remote ${GALAXIES.find(x=>x.id===far).target} — сессия herdr на ${far}, вкладка агента ${t.tag}`:`Herdr: фокус на вкладку агента ${t.tag} (терминал, где он работает)`);
-    if(b.dataset.do==='yazi')return toast(far?`Открыт терминал: ssh -t ${GALAXIES.find(x=>x.id===far).target} 'cd ~/Projects/${t.repo} && exec yazi' (нет yazi там — откроется shell)`:`Открыт yazi в папке задачи ${t.tag} (её worktree)`)}
+    if(b.dataset.do==='yazi'){if(!far)return toast(`Открыт yazi в папке задачи ${t.tag} (её worktree)`);const g=GALAXIES.find(x=>x.id===far);if(g.yazi)return toast(`Открыт терминал kitty (картинки в yazi): ssh -t ${g.target} 'cd ~/Projects/${t.repo} && exec ~/.local/bin/yazi'`);return yaziInstall(g,t,b)}}
   if(b.id==='tr'){const cl=$('cl');cl.classList.add('loading');b.textContent='перевожу…';b.disabled=true;setTimeout(()=>{S.sel.ru=true;focus()},700);return}
   if(b.id==='tro'){S.sel.ru=false;return focus()}
   if(b.dataset.go)return b.dataset.go==='q'?selectQuasar():selectTask([...TASKS,...FTASKS].find(t=>t.id===b.dataset.go));
@@ -1095,6 +1095,32 @@ $('first').addEventListener('click',e=>{const b=e.target.closest('button,a');if(
     sel.forEach((f,i)=>setTimeout(()=>{const nm=nameOf(f[0]);PROJECTS.push({id:nm,key:keyOf(nm),color:['accent','blue','magenta','green'][PROJECTS.length%4],angle:.6+PROJECTS.length*1.4,lag:null,born:performance.now()});
       L.children[i].className='';L.children[i].innerHTML=`<span style="color:var(--c-green)">✓</span> ${f[0]} → <b>${nm} · ${PROJECTS.at(-1).key}</b>`;indexTasks();tree();
       if(i===sel.length-1)setTimeout(()=>{$('first').hidden=true;S.data='demo-first';dive(PROJECTS[0]);toast('Перетащи сюда дело или напиши Координатору — он заведёт задачу');if(S.v.hint==='coach')setTimeout(()=>coach(0),1600)},1500)},500+i*700))}});
+
+
+/* ───────── yazi на далёкой машине: проверить и поставить ───────── */
+// в продукте: ssh <target> 'command -v yazi; uname -sm; command -v pacman apt-get brew; sudo -n true'
+const REMOTE_OS={'vm-a':{os:'Linux x86_64 · Ubuntu 24.04',pm:'apt-get',sudo:false}};
+function yaziInstall(g,t,btn){const os=REMOTE_OS[g.id]||{os:'Linux',pm:null,sudo:false};const r=btn.getBoundingClientRect();
+  const rel='yazi-x86_64-unknown-linux-musl.zip';
+  openPop(r.left-320,r.top-260,`<b>На ${g.label} нет yazi</b>
+   <div class="dim" style="margin-top:4px;font-size:11.5px">${os.os} · менеджер пакетов ${os.pm||'не найден'} · sudo ${os.sudo?'без пароля':'просит пароль'}</div>
+   <label>Как поставить</label>
+   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="user" checked style="width:auto"> В ~/.local/bin без sudo — готовый бинарник из релиза yazi (рекомендую)</label>
+   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px"><input type="radio" name="yi" value="pm" style="width:auto" ${os.pm?'':'disabled'}> ${os.pm==='apt-get'?'sudo apt-get install yazi':os.pm==='pacman'?'sudo pacman -S yazi':'менеджер пакетов'} — пароль sudo вводишь сам в открывшемся терминале</label>
+   <label>Картинки (PNG, JPG) в yazi</label>
+   <div style="font-size:11.5px;line-height:1.5">Терминал здесь — <b>kitty</b> (первый в xdg-terminal-exec): yazi на ${g.label} рисует картинки протоколом kitty прямо через SSH, на той машине ничего лишнего не нужно, кроме <code>file</code> (есть). Терминал без картинок (alacritty) → открою в kitty; нет такого — запасной вариант <code>chafa</code> на ${g.label} (символами).</div>
+   <label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;color:var(--pl-text);font-size:12px;margin-top:6px"><input type="checkbox" id="ychafa" style="width:auto"> поставить и chafa (запасной просмотр символами, нужен ${os.pm||'менеджер пакетов'})</label>
+   <div class="dim" style="font-size:11px;margin-top:6px">Планировщик пароли не спрашивает и не хранит; ставится только для твоего пользователя на ${g.label}.</div>
+   <ol id="yst" style="list-style:none;padding:0;margin:8px 0 0;font-size:11.5px"></ol>
+   <div style="margin-top:10px;display:flex;gap:6px"><button class="btn primary" id="yg">Поставить yazi на ${g.label}</button><button class="btn" id="yx">Не сейчас</button></div>`);
+  $('yx').onclick=closePop;
+  $('yg').onclick=()=>{const b=$('yg');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Точно? Ставлю';return}
+    const how=$('pop').querySelector('input[name=yi]:checked').value;b.disabled=true;
+    if(how==='pm'){closePop();toast(`Открыт терминал: ssh -t ${g.target} 'sudo ${os.pm} install -y yazi' — введи там пароль sudo`);return}
+    const st=[`ssh ${g.target} 'mkdir -p ~/.local/bin'`,`ssh ${g.target} 'command -v file' → /usr/bin/file (нужен yazi для типов файлов)`,`curl -fsSL https://github.com/sxyazi/yazi/releases/latest/download/${rel} -o /tmp/yazi.zip`,`unzip -oj /tmp/yazi.zip '*/yazi' '*/ya' -d ~/.local/bin`,`~/.local/bin/yazi --version → Yazi 25.x`,`проверка картинок: kitty ↔ yazi по SSH — протокол kitty ✓`];if($('ychafa').checked)st.push(`терминал: ssh -t ${g.target} 'sudo ${os.pm} install -y chafa' — пароль вводишь сам`);
+    const L=$('yst');L.innerHTML=st.map(c=>`<li class="dim" style="padding:2px 0">· <code>${esc(c)}</code></li>`).join('');
+    st.forEach((c,i)=>setTimeout(()=>{L.children[i].className='';L.children[i].firstChild.textContent='✓ ';
+      if(i===st.length-1){g.yazi=true;setTimeout(()=>{closePop();toast(`yazi поставлен на ${g.label}, картинки — через kitty · открыт терминал kitty: ssh -t ${g.target} 'cd ~/Projects/${t.repo} && exec ~/.local/bin/yazi'`)},700)}},400+i*600))}}
 
 /* ───────── космический поиск ───────── */
 function index(){const r=[];
