@@ -180,6 +180,7 @@ table.lag td,table.lag th{padding:3px 4px;border-bottom:1px solid var(--pl-line)
 #coach .n{color:var(--pl-dim);font-size:11px}
 #coach p{margin:6px 0 10px;font-size:13px;color:var(--pl-title)}
 #edge{position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:16px;background:color-mix(in srgb,var(--c-yellow) 18%,var(--pl-panel-solid));border:1px solid var(--c-yellow);z-index:21}
+#lockhint{position:fixed;top:100px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:14px;background:var(--pl-panel-solid);border:1px solid var(--pl-line);z-index:21;font-size:11.5px}
 #link{position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:16px;border:1px solid var(--pl-line);background:var(--pl-panel-solid);z-index:21;display:flex;gap:10px;align-items:center}
 #link.bad{border-color:var(--c-red)}
 #link b{white-space:nowrap}
@@ -195,6 +196,34 @@ table.lag td,table.lag th{padding:3px 4px;border-bottom:1px solid var(--pl-line)
 .lb.off{color:var(--c-red);opacity:.8}
 .lb.lagl{color:var(--c-yellow);font-size:10.5px;pointer-events:none}
 
+
+/* ── добавить вселенную ── */
+#addu{top:60px;left:354px;width:min(520px,calc(100vw - 380px));max-height:calc(100vh - 140px);overflow:auto;z-index:30;padding:0 0 12px;background:var(--pl-panel-solid)}
+#addu header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--pl-line)}
+#addu header b{color:var(--pl-title);font-size:13px}
+#addu .bd{padding:10px 14px}
+#addu .tabs{display:flex;gap:4px;margin-bottom:10px}
+#addu .tabs button{flex:1}
+#addu label{display:block;font-size:10.5px;color:var(--pl-dim);margin:10px 0 3px;text-transform:uppercase;letter-spacing:.06em}
+#addu input{width:100%;padding:6px 8px;border:1px solid var(--pl-line);background:var(--pl-tile);border-radius:5px;outline:none}
+#addu input:focus{border-color:var(--pl-accent)}
+#addu .sug{border:1px solid var(--pl-line);border-top:0;border-radius:0 0 5px 5px;max-height:190px;overflow:auto}
+#addu .sug div{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;cursor:pointer}
+#addu .sug div:hover,#addu .sug div.cur{background:var(--pl-hover)}
+#addu .sug .m{color:var(--pl-dim);font-size:11px;white-space:nowrap}
+#addu .sug .ok{color:var(--c-green)} #addu .sug .no{color:var(--c-red)} #addu .sug .on{color:var(--c-yellow)}
+#addu .info{margin-top:8px;padding:8px 10px;border:1px solid var(--pl-line);border-radius:6px;background:var(--pl-tile);font-size:11.5px;line-height:1.6}
+#addu .info code,#addu .steps code{color:var(--pl-accent);word-break:break-all}
+#addu .grid2{display:grid;grid-template-columns:1fr 110px;gap:8px}
+#addu .act{display:flex;gap:6px;margin-top:12px;align-items:center;flex-wrap:wrap}
+#addu .steps{list-style:none;margin:10px 0 0;padding:0}
+#addu .steps li{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--pl-line)}
+#addu .steps li .i{text-align:center}
+#addu .steps li.wait{opacity:.45}
+#addu .steps li.run .i{color:var(--pl-accent)} #addu .steps li.ok .i{color:var(--c-green)} #addu .steps li.err .i{color:var(--c-red)}
+#addu .bar{height:4px;background:var(--pl-line);border-radius:2px;margin-top:5px;overflow:hidden}
+#addu .bar i{display:block;height:100%;background:var(--pl-accent);transition:width .2s}
+#addu .err{color:var(--c-red)}
 /* ── Tweaks (только макет) ── */
 #tw{position:fixed;right:12px;bottom:12px;z-index:70;width:290px;padding:10px 12px;background:var(--pl-panel-solid);border:1px dashed var(--pl-accent);border-radius:8px;font-size:11.5px;max-height:80vh;overflow:auto}
 #tw.min{width:auto}
@@ -270,9 +299,11 @@ body.simple .ti{min-height:32px;font-size:13px}
 </div>
 
 <div class="panel" id="hint" role="note"></div>
-<div id="edge" hidden>Край Галактики — разворачиваю к центру</div>
+<div id="edge" hidden>Край Галактики — дальше не пускает, поверни к центру</div>
+<div id="lockhint" hidden>Мышь захвачена · <kbd>Esc</kbd> — отпустить мышь · <kbd>P</kbd> — автопилот</div>
 <div id="link" hidden></div>
 <div id="pop" hidden></div>
+<section class="panel" id="addu" hidden aria-label="Добавить вселенную"></section>
 <div id="coach" hidden></div>
 <div id="toast" hidden></div>
 
@@ -289,6 +320,9 @@ body.simple .ti{min-height:32px;font-size:13px}
   <label>Вариант F · вертикаль в ручном полёте</label><select id="vvert"><option value="c">F1 — Space вверх, C вниз, Shift форсаж</option><option value="shift">F2 — Space вверх, Shift вниз</option></select>
   <label>Мышь: чувствительность <span id="sensv"></span></label><input type="range" id="vsens" min="0.3" max="3" step="0.1" style="width:100%">
   <label>Мышь: вертикаль</label><select id="vinv"><option value="0">обычная</option><option value="1">инверсия</option></select>
+  <label>Данные</label><select id="data"><option value="demo">Демо: 5 вселенных · 17 планет</option><option value="big">Нагрузка: 50 вселенных · 500 планет</option></select>
+  <div class="dim" id="fps" style="font-size:10.5px;margin-top:3px"></div>
+  <label>Вариант G · регистрация вселенной в доске</label><select id="vreg"><option value="task">G1 — через первую задачу (работает сейчас)</option><option value="cmd">G2 — команда repo add (нужна в herdr-projects)</option></select>
   <label>Вариант E · канбан</label><select id="vkan"><option value="strip">E1 — строка-стадии со стрелками</option><option value="bar">E2 — строка + полоса долей</option></select>
 </div>
 
@@ -312,15 +346,15 @@ const STAT={queued:'в очереди',plan:'план',working:'работает
 const STAGES=[['queue','Очередь',['queued']],['work','План и работа',['plan','working']],['review','Ревью',['review']],['ready','К одобрению',['ready','waiting','failed']],['done','Сделано',['done']]];
 const T0=new Date(2026,9,20);
 const day=d=>{const x=new Date(T0);x.setDate(x.getDate()-d);return x};
-const PROJECTS=[
+let PROJECTS=[
  {id:'alpha',key:'ALP',color:'blue',angle:1.55,lag:{behind:2,ahead:0}},
  {id:'herdr-planner',key:'PLN',color:'accent',angle:4.4,lag:{behind:3,ahead:0},bridge:'vm-a'},
  {id:'portal-web',key:'PRT',color:'magenta',angle:2.35,lag:{behind:0,ahead:0}},
- {id:'beta',key:'BET',color:'green',angle:.3,lag:null},
- {id:'docs',key:'DOC',color:'cyan',angle:5.25,quiet:true,lag:null},
+ {id:'beta',key:'BET',color:'green',angle:.3,lag:null,fork:{up:'acme/beta',behind:12,tool:'gh',kind:'GitHub'}},
+ {id:'docs',key:'DOC',color:'cyan',angle:5.25,quiet:true,lag:null,gitlab:true,research:{up:'gis/geo-docs',behind:5,tool:'glab',kind:'GitLab'}},
 ];
 const T=(p,n,title,st,d,extra={})=>({id:`${p}/${n}`,repo:p,tag:`${PROJECTS.find(x=>x.id===p).key}-${n}`,title,st,created:day(d),agent:'claude/sonnet-5.5',...extra});
-const TASKS=[
+let TASKS=[
  T('alpha',16,'Лишние ветки в репозитории','waiting',0,{subs:[{id:'s1',role:'Explore',title:'Explore Rust backend',doing:'Grep «git branch -D» в src/',min:4,state:'running',kind:'claude'}],ask:{q:'Удалить 6 веток без PR старше 30 дней?',opts:['Да, все 6','Только мои','Нет']}}),
  T('alpha',15,'Кэш SSH-соединений','working',0,{subs:[{id:'s2',role:'Plan',title:'План переноса ControlPath',doing:'Read remote.rs',min:2,state:'running',kind:'claude'},{id:'s3',role:'general-purpose',title:'Проверить тесты',doing:'затих 12 мин назад',min:19,state:'quiet',kind:'claude'}]}),
  T('alpha',14,'Таймаут models 90 с','review',0,{after:['alpha/15']}),
@@ -345,6 +379,31 @@ const GALAXIES=[
  {id:'vm-a',label:'vm-a',target:'deploy@10.0.0.12',ok:true,tasks:136,wait:2,version:'1.2.4',angle:4.55},
  {id:'vm-b',label:'vm-b',target:'me@vm-b.lan',ok:false,why:'herdr-projects is not found there',detail:'Поставь herdr-projects в login-shell PATH на vm-b, затем «Повторить».',angle:5.35},
 ];
+
+/* ───────── нагрузочная фикстура: 50 вселенных · 500 планет ───────── */
+const DEMO={P:PROJECTS,T:TASKS};
+const GROUPS=[['AI','accent'],['herdr','blue'],['web','magenta'],['infra','green'],['tools','cyan'],['sandbox','yellow']];
+function bigData(){
+  const r=rnd(7),W=['atlas','borealis','cinder','delta','ember','fjord','gale','harbor','iris','jade','kite','lumen','mosaic','nova','orbit','prism','quartz','raven','sable','tundra','umbra','vertex','willow','xenon','yarrow','zephyr'];
+  const P=[],T=[],keys=new Set();
+  for(let i=0;i<50;i++){const g=GROUPS[i%6];const name=`${W[i%26]}-${g[0].toLowerCase()}${i>=26?'-2':''}`;
+    let key=(W[i%26].slice(0,2)+g[0][0]).toUpperCase();let n=2;while(keys.has(key))key=(W[i%26].slice(0,2)+g[0][0]).toUpperCase()+n++;keys.add(key);
+    P.push({id:name,key,color:g[1],group:g[0],quiet:i>=18,lag:i%7===0?{behind:1+i%4,ahead:0}:null})}
+  // задачи: активным ~22, тихим ~3; всего ровно 500
+  const st=['done','done','done','done','done','done','queued','queued','working','working','plan','review','review','ready','waiting','failed'];
+  let id=0;for(let k=0;T.length<500;k++){const pr=P[k%50];if(pr.quiet&&r()<.75)continue;const n=++id;
+    const s0=pr.quiet?(r()<.8?'done':'queued'):st[Math.floor(r()*st.length)];
+    T.push({id:`${pr.id}/${n}`,repo:pr.id,tag:`${pr.key}-${n}`,title:`Задача ${n} проекта ${pr.id}`,st:s0,created:day(Math.floor(r()*40)),agent:['claude/sonnet-5.5','codex/gpt-5.5','omp/kimi-k2'][n%3],
+      subs:s0==='working'&&r()<.5?[{id:'s'+n,role:'Explore',title:'Обзор кода',doing:'Read src/',min:1+n%20,state:'running',kind:'claude'}]:undefined})}
+  // раскладка: рукав спирали на папку (группу), активные внутри по активности, тихие — внешнее кольцо, мельче и тусклее
+  GROUPS.forEach(([g],gi)=>{const act=P.filter(p=>p.group===g&&!p.quiet).sort((a,b)=>T.filter(t=>t.repo===b.id&&t.st!=='done').length-T.filter(t=>t.repo===a.id&&t.st!=='done').length);
+    act.forEach((p,j)=>{const rr=150+j*85,th=gi*Math.PI/3+j*.42;p.pos=V(Math.cos(th)*rr,(j%2?6:-6),Math.sin(th)*rr);p.scale=.5});
+    const q=P.filter(p=>p.group===g&&p.quiet);q.forEach((p,j)=>{const th=gi*Math.PI/3+.25+j*(Math.PI/3-.3)/Math.max(1,q.length);const rr=470+(j%2)*45;p.pos=V(Math.cos(th)*rr,-25,Math.sin(th)*rr);p.scale=.3})});
+  return{P,T}}
+function indexTasks(){const c={};for(const t of [...TASKS,...FTASKS]){const k=(t.g||'')+t.repo;t._i=c[k]=(c[k]??-1)+1}}
+function setData(d){S.data=d;const D=d==='big'?bigData():DEMO;PROJECTS=D.P;TASKS=D.T;
+  if(d==='big'){R_BOUND=630;R_FAR=1100}else{R_BOUND=R_QUIET+120;R_FAR=900}
+  indexTasks();S.sel=null;S.level='galaxy';S.nebula=null;S.folds={};$('log').innerHTML='';LSset('data',d)}
 const FAR_PROJECTS=[{id:'herdr-planner',key:'PLN',color:'accent',angle:.8,lag:{behind:0,ahead:3}},{id:'infra',key:'INF',color:'green',angle:3.0,lag:null},{id:'site',key:'SIT',color:'cyan',angle:5,lag:null}];
 const FT=(p,n,title,st,d,extra={})=>({id:`vm-a~${p}/${n}`,g:'vm-a',repo:p,tag:`${FAR_PROJECTS.find(x=>x.id===p).key}-${n}`,title,st,created:day(d),agent:'claude/sonnet-5.5',...extra});
 const FTASKS=[
@@ -373,7 +432,7 @@ let TODOS=[
 ];
 
 /* ───────── состояние ───────── */
-const S={level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip',vert:'c',sens:'1',inv:'0'}};
+const S={data:QS.get('data')||'demo',level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip',vert:'c',sens:'1',inv:'0',reg:'task'}};
 try{Object.assign(S.v,JSON.parse(LS('v')||'{}'))}catch{}
 const QN=()=>S.v.name;
 
@@ -392,11 +451,11 @@ let basis;
 function updBasis(){const f=norm(sub(cam.tgt,cam.pos));const r=norm(cross(f,V(0,1,0)));basis={f,r,u:cross(r,f),k:(H/2)/Math.tan(cam.fov*Math.PI/360)}}
 function P(p){const d=sub(p,cam.pos);const z=dot(d,basis.f);if(z<2)return null;const s=basis.k/z;return{x:W/2+dot(d,basis.r)*s,y:H/2-dot(d,basis.u)*s,s,z}}
 
-const R_ACTIVE=190,R_QUIET=330,R_BOUND=R_QUIET+120,R_FAR=900;
-const projPos=p=>{const r=p.quiet?R_QUIET:R_ACTIVE;return V(Math.cos(p.angle)*r,p.quiet?-20:0,Math.sin(p.angle)*r)};
+let R_ACTIVE=190,R_QUIET=330,R_BOUND=R_QUIET+120,R_FAR=900;
+const projPos=p=>{if(p.pos)return p.pos;const r=p.quiet?R_QUIET:R_ACTIVE;return V(Math.cos(p.angle)*r,p.quiet?-20:0,Math.sin(p.angle)*r)};
 function rnd(seed){let s=seed;return()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0)>>>0)/4294967296}
 const NEB={};
-function nebula(id,n){if(NEB[id])return NEB[id];const r=rnd([...id].reduce((a,c)=>a*31+c.charCodeAt(0),7));const pts=[];for(let i=0;i<n;i++){const a=r()*Math.PI*2,rad=Math.pow(r(),.6)*58,arm=Math.sin(a*2+rad*.08)*10;pts.push({a,rad:rad+arm,y:(r()-.5)*18*(1-rad/70),sz:.6+r()*1.6,ph:r()*6})}return NEB[id]=pts}
+function nebula(id,n,sc=1){if(NEB[id])return NEB[id];const r=rnd([...id].reduce((a,c)=>a*31+c.charCodeAt(0),7));const pts=[];for(let i=0;i<n;i++){const a=r()*Math.PI*2,rad=Math.pow(r(),.6)*58,arm=Math.sin(a*2+rad*.08)*10;pts.push({a,rad:(rad+arm)*sc,y:(r()-.5)*18*(1-rad/70)*sc,sz:.6+r()*1.6,ph:r()*6})}return NEB[id]=pts}
 const STARS=(()=>{const r=rnd(42),a=[];for(let i=0;i<900;i++){const t=r()*Math.PI*2,p=Math.acos(2*r()-1),d=1600+r()*900;a.push({p:V(Math.sin(p)*Math.cos(t)*d,Math.cos(p)*d*.6,Math.sin(p)*Math.sin(t)*d),b:r()})}return a})();
 
 function col(name){const th=THEMES[S.theme];return th[name]||th.accent}
@@ -408,7 +467,7 @@ const progCol=k=>col({claude:'accent',codex:'green',omp:'cyan',pi:'magenta'}[k]|
 /* ───────── состав мира по уровню ───────── */
 function worldProjects(){return S.galaxy==='salehost'?PROJECTS:FAR_PROJECTS}
 function planetsOf(pid){return gTasks().filter(t=>t.repo===pid)}
-function planetPos(t,time){const pr=projOf(t);const c=projPos(pr);const list=planetsOf(t.repo);const i=list.indexOf(t);const r=18+i*7;const a=i*2.1+time*0.04*(t.st==='done'?.3:1);return add(c,V(Math.cos(a)*r,Math.sin(i*1.7)*4,Math.sin(a)*r))}
+function planetPos(t,time){const pr=projOf(t);const c=projPos(pr);const i=t._i??0;const sc=pr.scale||1;const r=(18+i*(S.data==='big'?3.2:7))*sc*(S.data==='big'?1.6:1);const a=i*2.1+time*0.04*(t.st==='done'?.3:1);return add(c,V(Math.cos(a)*r,Math.sin(i*1.7)*4,Math.sin(a)*r))}
 function moonPos(t,i,time){const c=planetPos(t,time);const a=time*1.6+i*2.4;return add(c,V(Math.cos(a)*3.4,Math.sin(a*1.3)*1.2,Math.sin(a)*3.4))}
 function quasarMoonPos(i,time){const a=time*.9+i*2;return V(Math.cos(a)*22,6,Math.sin(a)*22)}
 
@@ -432,7 +491,7 @@ function flightStep(now){
 let burst=0;
 
 /* пресеты */
-function overview(){return[V(0,250,560),V(0,0,0)]}
+function overview(){return S.data==='big'?[V(0,430,900),V(0,0,0)]:[V(0,250,560),V(0,0,0)]}
 function atNebula(p){const c=projPos(p);const out=norm(V(c.x,0,c.z));return[add(c,add(mul(out,-100),V(0,52,0))),add(c,V(0,-6,0))]}
 function atPlanet(t){const c=planetPos(t,tm);const out=norm(V(c.x,0,c.z));return[add(c,add(mul(out,-62),V(0,20,0))),add(c,V(0,-14,0))]}
 function atQuasar(){return[V(0,40,120),V(0,0,0)]}
@@ -441,7 +500,8 @@ function atFar(g){const c=V(Math.cos(g.angle)*R_FAR,40,Math.sin(g.angle)*R_FAR);
 /* ───────── рисование ───────── */
 let tm=0,last=performance.now(),hits=[];
 const keys={};
-function frame(now){
+const STATS={parts:0,dots:0,labels:0,ms:0};
+function frame(now){const t0=performance.now();STATS.parts=0;STATS.dots=0;
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!S.simple)tm+=dt;
   manualStep(dt);
   const w=flightStep(now);updBasis();
@@ -471,23 +531,28 @@ function frame(now){
   if(S.mode==='manual'){cx.strokeStyle=rgba(th.yellow,.18);cx.beginPath();for(let i=0;i<=64;i++){const q=P(V(Math.cos(i/64*6.283)*R_BOUND,0,Math.sin(i/64*6.283)*R_BOUND));if(q)i?cx.lineTo(q.x,q.y):cx.moveTo(q.x,q.y)}cx.stroke()}
   // туманности
   const inNeb=S.level==='nebula';
-  for(const pr of worldProjects()){const c=projPos(pr),pc=col(pr.color);const pts=nebula(S.galaxy+pr.id,S.simple?150:pr.quiet?260:560);const here=inNeb&&S.nebula===pr.id;
+  for(const pr of worldProjects()){const c=projPos(pr),pc=col(pr.color);const sc=pr.scale||1;const pts=nebula(S.galaxy+pr.id+S.data,S.simple?150:pr.quiet?260:560,sc);const here=inNeb&&S.nebula===pr.id;
+    // LOD: число частиц по экранному размеру туманности
+    const p0=P(c);const lod=p0?Math.max(24,Math.min(pts.length,Math.round(p0.s*58*sc*5))):0;cx.fillStyle=pc;STATS.parts+=lod;
     const alpha=(pr.quiet?.35:.7)*(here?.35:inNeb?.25:1)*(light()?.9:1);
     cx.globalCompositeOperation=blend;
     const rot=tm*.05;
-    for(const q of pts){const a=q.a+rot*(1-q.rad/90),br=1+.06*Math.sin(tm*.8+q.ph);const p=P(add(c,V(Math.cos(a)*q.rad*br,q.y,Math.sin(a)*q.rad*br)));if(!p)continue;const sz=Math.min(here?1.8:3.2,Math.max(.6,q.sz*p.s*1.4));cx.fillStyle=rgba(pc,alpha*(.25+.5*(1-q.rad/70)));cx.beginPath();cx.arc(p.x,p.y,sz,0,6.283);cx.fill()}
+    for(let qi=0;qi<lod;qi++){const q=pts[qi];const a=q.a+rot*(1-q.rad/90),br=1+.06*Math.sin(tm*.8+q.ph);const p=P(add(c,V(Math.cos(a)*q.rad*br,q.y,Math.sin(a)*q.rad*br)));if(!p)continue;const sz=Math.min(here?1.8:3.2,Math.max(.6,q.sz*p.s*1.4));cx.globalAlpha=alpha*(.25+.5*(1-q.rad/70/sc));if(sz<1.6)cx.fillRect(p.x-sz,p.y-sz,sz*2,sz*2);else{cx.beginPath();cx.arc(p.x,p.y,sz,0,6.283);cx.fill()}}
+    cx.globalAlpha=1;
     // вспышка нырка
     if(here&&burst&&now-burst<900){const k=(now-burst)/900;const p=P(c);if(p){cx.fillStyle=rgba(pc,.5*(1-k));cx.beginPath();cx.arc(p.x,p.y,40+k*p.s*300,0,6.283);cx.fill()}}
     cx.globalCompositeOperation='source-over';
     const p=P(c);if(!p)continue;
     // ядро-солнце
     const cr=Math.max(3,p.s*5);const cg=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,cr*3);cg.addColorStop(0,rgba(pc,.95));cg.addColorStop(1,rgba(pc,0));cx.fillStyle=cg;cx.beginPath();cx.arc(p.x,p.y,cr*3,0,6.283);cx.fill();
-    hits.push({x:p.x,y:p.y,r:Math.max(30,p.s*55),kind:'nebula',ref:pr,z:p.z});
+    hits.push({x:p.x,y:p.y,r:Math.max(S.data==='big'?14:30,p.s*55*sc),kind:'nebula',ref:pr,z:p.z});
     const pl=planetsOf(pr.id);const wt=pl.filter(t=>['waiting','failed','ready'].includes(t.st)).length;
-    if(!here)labels.push({x:p.x,y:p.y+Math.max(14,p.s*62),html:`${pr.id} <span class="k">· ${pr.key}</span>${pr.lag&&pr.lag.behind?` <span class="wt">main −${pr.lag.behind}</span>`:''}${wt?` <span class="wt">· ждёт ${wt}</span>`:''}`,cls:'big',act:()=>dive(pr)});
+    const hov=hoverRef===pr;if(!here)labels.push({pri:(hov||S.sel&&S.sel.u===pr?200:0)+(wt?60:0)+(pr.quiet?0:20)-p.z/40,x:p.x,y:p.y+Math.max(14,p.s*62*sc),html:`${pr.id} <span class="k">· ${pr.key}</span>${pr.lag&&pr.lag.behind?` <span class="wt">main −${pr.lag.behind}</span>`:''}${wt?` <span class="wt">· ждёт ${wt}</span>`:''}${pr.fork?` <span class="k">· форк ← ${pr.fork.up}</span>${pr.fork.behind?` <span class="wt">upstream +${pr.fork.behind}</span>`:''}`:''}${pr.research?` <span class="k">· изучаю</span>`:''}`,cls:'big',act:()=>dive(pr)});
     // точки-планеты снаружи
-    if(!inNeb)for(const t of pl){const q=P(planetPos(t,tm));if(q){cx.fillStyle=stCol(t.st);cx.beginPath();cx.arc(q.x,q.y,Math.max(1.5,q.s*1.2),0,6.283);cx.fill()}}
+    if(!inNeb)for(const t of pl){if(S.data==='big'&&t.st==='done')continue;const q=P(planetPos(t,tm));if(q){STATS.dots++;const r=Math.max(1.2,q.s*1.2*sc);cx.fillStyle=stCol(t.st);cx.fillRect(q.x-r,q.y-r,r*2,r*2)}}
   }
+  // подписи рукавов: папка проектов (цвет туманностей = папка)
+  if(S.data==='big'&&!inNeb&&S.galaxy==='salehost')for(const[g]of GROUPS){const ps=PROJECTS.filter(p=>p.group===g&&!p.quiet);const e=ps[ps.length-1];if(!e)continue;const q=P(mul(e.pos,1.18));if(q)labels.push({pri:5,x:q.x,y:q.y,html:`~/Projects/${g} · ${PROJECTS.filter(p=>p.group===g).length}`,cls:'lagl'})}
   // связи after и планеты внутри туманности
   if(inNeb){const pl=planetsOf(S.nebula);
     for(const t of gTasks())for(const a of t.after||[]){const o=gTasks().find(x=>x.id===a);if(!o)continue;if(t.repo!==S.nebula&&o.repo!==S.nebula)continue;const p1=P(planetPos(o,tm)),p2=P(planetPos(t,tm));if(!p1||!p2)continue;
@@ -509,7 +574,7 @@ function frame(now){
         if(S.sel&&S.sel.m===m)labels.push({x:mp.x,y:mp.y+8,html:`${m.role} · ${m.doing}`,cls:''})});
       cx.globalAlpha=1;
       hits.push({x:p.x,y:p.y,r:r+8,kind:'planet',ref:t,z:p.z});
-      labels.push({x:p.x,y:p.y+r+6,html:`<span class="k">${t.tag}</span> ${esc(t.title.length>26?t.title.slice(0,25)+'…':t.title)} <span style="color:${sc}">· ${STAT[t.st]}</span>`,cls:'',act:()=>selectTask(t)})}}
+      labels.push({pri:(S.sel&&S.sel.t===t?300:0)+(hoverRef===t?250:0)+(['waiting','failed','ready'].includes(t.st)?60:0)+(t.st==='done'?-40:0)+40-p.z/20,x:p.x,y:p.y+r+6,html:`<span class="k">${t.tag}</span> ${esc(t.title.length>26?t.title.slice(0,25)+'…':t.title)} <span style="color:${sc}">· ${STAT[t.st]}</span>`,cls:'',act:()=>selectTask(t)})}}
   // Квазар
   {const p=P(V(0,0,0));if(p){const R=Math.max(6,p.s*9),ac=th.accent;cx.globalCompositeOperation=blend;
     // джеты
@@ -524,6 +589,7 @@ function frame(now){
     const far=S.galaxy!=='salehost';labels.push({x:p.x,y:p.y+R*2+8,html:far?`Координатор ${S.galaxy} <span class="k">· чат идёт туда</span>`:`${QN()} · Координатор <span class="k">· работает</span>`,cls:'big',act:()=>selectQuasar(far?'here':true)})}}
   drawShip(now,w);drawAim(now);
   renderLabels(labels);
+  STATS.ms=STATS.ms*.9+(performance.now()-t0)*.1;if((STATS.n=(STATS.n||0)+1)%15===0&&$('fps'))$('fps').textContent=`кадр ${STATS.ms.toFixed(1)} мс · ${worldProjects().length} туманностей · ${gTasks().length} планет · частиц ${STATS.parts} · подписей ${STATS.labels}`;
   requestAnimationFrame(frame);
 }
 function drawShip(now,w){
@@ -545,7 +611,15 @@ function drawShip(now,w){
   cx.fillStyle=th.red;cx.fillRect(-46,25,3,3);cx.fillStyle=th.green;cx.fillRect(43,25,3,3);
   cx.restore();
 }
+const LABEL_MAX=22;
 function renderLabels(ls){
+  // подписи только у ближних, выбранных и ждущих: бюджет LABEL_MAX
+  // по приоритету, без наложений: подпись, перекрывающая более важную, не рисуется
+  if(ls.length>8){const put=[];const keep=[];for(const [l,,i] of ls.map((l,i)=>[l,l.pri??150,i]).sort((a,b)=>b[1]-a[1])){if(keep.length>=LABEL_MAX)break;
+    const w=l.html.replace(/<[^>]+>/g,'').length*7.2+8,b={x0:l.x-w/2,x1:l.x+w/2,y0:l.y,y1:l.y+17};
+    if(l.cls!=='lagl'&&put.some(o=>o.x0<b.x1&&b.x0<o.x1&&o.y0<b.y1&&b.y0<o.y1))continue;put.push(b);keep.push([l,i])}
+   ls=keep.sort((a,b)=>a[1]-b[1]).map(x=>x[0])}
+  STATS.labels=ls.length;
   const box=$('labels');const html=ls.map((l,i)=>`<div class="lb ${l.cls}" data-i="${i}" style="left:${l.x|0}px;top:${l.y|0}px">${l.html}</div>`).join('');
   if(box._h!==html){box.innerHTML=html;box._h=html;box._ls=ls}else box._ls=ls;
 }
@@ -582,7 +656,7 @@ cv.addEventListener('mousemove',e=>{
     if(!flight)cam.tgt=add(cam.pos,mul(fwdOf(),100));return}
   hover(e)});
 cv.addEventListener('wheel',e=>{if(S.mode==='manual'){look.cruise=Math.max(20,Math.min(240,Math.round(look.cruise-e.deltaY*.1)));e.preventDefault();manualStep(0)}},{passive:false});
-document.addEventListener('pointerlockchange',()=>{look.locked=document.pointerLockElement===cv;if(!look.locked)look.unlockT=performance.now();hint()});
+document.addEventListener('pointerlockchange',()=>{look.locked=document.pointerLockElement===cv;$('lockhint').hidden=!look.locked;if(!look.locked)look.unlockT=performance.now();hint()});
 const aimPoint=e=>look.locked?[W/2,H/2]:[e.clientX,e.clientY];
 function aimTarget(){if(S.mode!=='manual')return null;return pick(look.locked?W/2:lastMouse[0],look.locked?H/2:lastMouse[1])}
 let lastMouse=[0,0];addEventListener('mousemove',e=>{lastMouse=[e.clientX,e.clientY]});
@@ -609,7 +683,8 @@ function drawAim(now){
     cx.font='12px '+getComputedStyle(document.body).fontFamily;cx.fillStyle=th.accent;cx.textAlign='center';cx.fillText(`◎ ${name} — клик: ${KIND[h.kind]}`,x,y+34);cx.textAlign='start'}
 }
 function pick(x,y){let best=null;for(const h of hits){const d=Math.hypot(h.x-x,h.y-y);if(d<h.r&&(!best||d/h.r<best.d))best={...h,d:d/h.r}}return best}
-function hover(e){const h=pick(e.clientX,e.clientY);cv.style.cursor=h?'pointer':S.mode==='manual'?'crosshair':'default'}
+let hoverRef=null;
+function hover(e){const h=pick(e.clientX,e.clientY);hoverRef=h&&h.ref&&!h.ref.m?h.ref:null;cv.style.cursor=h?'pointer':S.mode==='manual'?'crosshair':'default'}
 cv.addEventListener('click',e=>{if(S.mode==='manual')return;const h=pick(e.clientX,e.clientY);if(!h){return}
   const fly=S.mode==='auto';
   if(h.kind==='nebula'){if(S.level==='nebula'&&S.nebula===h.ref.id)return;dive(h.ref)}
@@ -668,19 +743,23 @@ function tree(){
     if(g.here){row(1,'q','◉',`${QN()} · Координатор <span class="meta">работает</span>`,'',sel.quasar&&!sel.m);
     QUASAR.subs.forEach(m=>row(2,'qm:'+m.id,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · идёт ${m.min} мин</span>`,'',sel.m===m))}
     else row(1,'g:'+g.id,'◉',`Координатор ${g.label} <span class="meta">чат идёт туда</span>`);
-    for(const pr of GP){const pk=`p:${pr.id}:${g.id}`;const po=fold(pk,cur&&pr.id===S.nebula);const pl=GT.filter(t=>t.repo===pr.id);
-      row(1,pk,po?'▾':'▸',`${pr.id} · ${pr.key} ${pr.lag&&pr.lag.behind?`<span class="lag">main −${pr.lag.behind}</span>`:''}${pr.bridge?'<span class="lag">мост vm-a</span>':''}${pr.lag&&pr.lag.ahead?`<span class="lag">main +${pr.lag.ahead}</span>`:''} <span class="meta">${pl.length}</span>`,'',sel.u===pr);
+    const GPs=[...GP].sort((a,b)=>(!!a.quiet-!!b.quiet));const qn=GP.filter(p=>p.quiet).length,qk='qf:'+g.id,qopen=fold(qk,qn<6);
+    for(const pr of GPs){if(pr.quiet&&pr===GPs.find(x=>x.quiet))row(1,qk,qopen?'▾':'▸',`Тихие вселенные <span class="meta">(${qn})</span>`);if(pr.quiet&&!qopen)continue;const pk=`p:${pr.id}:${g.id}`;const po=fold(pk,cur&&pr.id===S.nebula);const pl=GT.filter(t=>t.repo===pr.id);
+      row(1,pk,po?'▾':'▸',`${pr.id} · ${pr.key} ${pr.lag&&pr.lag.behind?`<span class="lag">main −${pr.lag.behind}</span>`:''}${pr.bridge?'<span class="lag">мост vm-a</span>':''}${pr.lag&&pr.lag.ahead?`<span class="lag">main +${pr.lag.ahead}</span>`:''}${pr.fork?`<span class="lag">форк ← ${pr.fork.up}${pr.fork.behind?' · upstream +'+pr.fork.behind:''}</span>`:''}${pr.research?`<span class="lag">изучаю${pr.research.behind?' · upstream +'+pr.research.behind:''}</span>`:''} <span class="meta">${pl.length}</span>`,'',sel.u===pr);
       if(!po)continue;
       const groups={};pl.slice().sort((a,b)=>b.created-a.created).forEach(t=>{(groups[fmt(t.created)]=groups[fmt(t.created)]||[]).push(t)});
       for(const[d,ts]of Object.entries(groups)){const dk=`d:${g.id}~${pr.id}:${d}`;const dopen=fold(dk,d==='Сегодня');row(2,dk,dopen?'▾':'▸',`${d} <span class="meta">(${ts.length})</span>`);
         if(!dopen)continue;
         for(const t of ts){row(3,'t:'+t.id,'',`<span class="dot s-${t.st}"></span><b>${t.tag}</b> <span>${esc(t.title)}</span> <span class="meta">· ${STAT[t.st]}</span>`,t.st==='done'?'done':'',sel.t===t&&!sel.m);
-          (t.subs||[]).forEach(m=>row(4,`m:${t.id}:${m.id}`,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · ${m.state==='quiet'?'затих':'идёт '+m.min+' мин'}</span>`,m.state==='quiet'?'done':'',sel.m===m))}}}}
+          (t.subs||[]).forEach(m=>row(4,`m:${t.id}:${m.id}`,'↳',`${m.role} <span class="meta">· «${esc(m.title)}» · ${m.state==='quiet'?'затих':'идёт '+m.min+' мин'}</span>`,m.state==='quiet'?'done':'',sel.m===m))}}}
+    row(1,'addu:'+g.id,'',`+ Добавить вселенную в ${g.label}…`,'add');}
   out.push(`<div class="ti add" data-k="add" style="padding-left:20px">+ Добавить галактику…</div>`);
   $('tree').innerHTML=out.join('');$('navn').textContent=`${gTasks().length} задач · ${S.galaxy}`;
 }
 $('tree').addEventListener('click',e=>{const el=e.target.closest('.ti');if(!el)return;const k=el.dataset.k;const[a,b,c]=k.split(':');
   if(k==='add')return addGalaxy(el);
+  if(a==='addu')return openAddU(b);
+  if(a==='qf'){S.folds[k]=!(S.folds[k]??false);return tree()}
   if(k==='q')return selectQuasar();
   if(a==='qm')return selectMoon(null,QUASAR.subs.find(m=>m.id===b));
   if(a==='g'){const g=GALAXIES.find(x=>x.id===b);if(e.target.classList.contains('tw')){S.folds[k]=!(S.folds[k]??g.here);return tree()}return g.here?home():selectGalaxy(g)}
@@ -696,6 +775,12 @@ function addGalaxy(el){const r=el.getBoundingClientRect();openPop(r.right+8,r.to
  <button class="btn primary" id="ga">Открыть терминал: herdr machine add</button>`);
  const b=$('ga');b.onclick=()=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Точно? Нажми ещё раз';return}closePop();toast('Открыт терминал: подтверди там herdr machine add me@nas.lan --label nas')}}
 
+function forkBlock(pr){const f=pr.fork||pr.research;if(!f&&!pr.gitlab)return'';const mr=f&&f.kind==='GitLab'?'MR':'PR';
+  return `<h3>${pr.fork?'Форк':pr.research?'Только изучаю':'Хостинг'}</h3>
+   ${f?`<div class="row"><span class="chip">${pr.fork?'форк':'клон без записи'} ← ${f.up}</span><span class="chip" style="${f.behind?'color:var(--c-yellow);border-color:var(--c-yellow)':''}">upstream ${f.behind?'+'+f.behind:'вровень'}</span><span class="chip">${f.kind}</span>${pr.research?'<span class="chip">research.only</span>':''}</div>
+   <div class="row" style="margin-top:8px"><button class="btn" data-arm data-act="pull">Подтянуть upstream</button>${pr.fork?`<button class="btn" data-arm data-act="pr">${mr} в оригинал</button>`:`<button class="btn" data-arm data-act="tofork">Превратить в форк</button>`}</div>
+   <div class="dim" style="font-size:11px;margin-top:4px">«Подтянуть» — задача на доске: влить свежий upstream/main. ${pr.fork?`${mr} открывает планировщик (<code>${f.tool==='gh'?`gh pr create --repo ${f.up}`:`glab mr create --target-project ${f.up}`}</code>) — доска сама этого не делает.`:`«Превратить в форк» — <code>${f.tool} repo fork ${f.up} --remote</code>: origin → твой форк, upstream → оригинал.`}</div>`:''}
+   ${pr.gitlab?`<div class="dim" style="font-size:11px;margin-top:6px">GitLab: для репо выставлено <code>merge.pr false</code> · <code>merge.checks none</code> — слияние локально, без PR.</div>`:''}`}
 function focus(){
   const f=$('focus'),sel=S.sel;f.classList.toggle('off',!sel||$('todo').classList.contains('open'));if(!sel)return;
   let h='';
@@ -716,6 +801,7 @@ function focus(){
    <h3>Главная ветка и клоны</h3><table class="lag"><tr><th>Галактика</th><th>main</th><th>origin</th></tr><tr><td>${S.galaxy}</td><td>${pr.lag?(S.galaxy==='salehost'?'a1c9e4f':'77d02b1'):'—'}</td><td>${pr.lag&&pr.lag.behind?`<span style="color:var(--c-yellow)">−${pr.lag.behind}</span>`:pr.lag&&pr.lag.ahead?`впереди +${pr.lag.ahead}`:pr.lag?'вровень':'неизвестно'}</td></tr>${S.galaxy==='salehost'&&pr.bridge?`<tr><td>vm-a</td><td>77d02b1</td><td>впереди +3</td></tr>`:S.galaxy==='vm-a'&&pr.id==='herdr-planner'?`<tr><td>salehost</td><td>a1c9e4f</td><td><span style="color:var(--c-yellow)">−3</span></td></tr>`:''}</table>
    <div class="dim" style="font-size:11px;margin-top:4px">по состоянию на 20.10.2026 13:58 (последний fetch) · без fetch/pull</div>
    ${pr.lag&&pr.lag.behind?`<div class="row" style="margin-top:8px"><button class="btn" data-arm>Предложить обновить</button><code class="dim">git -C ~/src/${pr.id} pull --ff-only</code></div>`:''}
+   ${forkBlock(pr)}
    <h3>Планеты</h3>${pl.map(t=>`<div class="moonl" data-go="${t.id}"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.title)}</span><span class="dim">${STAT[t.st]}</span></div>`).join('')}`}
   else if(sel.quasar){h=`<div class="dim">центр Галактики ${S.galaxy}</div><h2>${S.galaxy==="salehost"?QN()+" · Координатор":"Координатор "+S.galaxy}</h2><div class="row"><span class="chip">работает</span><span class="chip">claude/opus-5.5</span></div>
    <h3>Лимиты подписок = аккреционный диск</h3>${[['claude · 5 ч','62 %','сброс в 17:00 · 2 ч 28 мин'],['codex · 5 ч','38 %','сброс в 18:40'],['claude · неделя','84 %','сброс 23.10']].map(x=>`<div class="moonl"><span>${x[0]}</span><span>${x[1]} <span class="dim">${x[2]}</span></span></div>`).join('')}
@@ -731,11 +817,12 @@ $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-g
   if(b.dataset.moon)return selectMoon(S.sel.t,S.sel.t.subs.find(m=>m.id===b.dataset.moon));
   if(b.dataset.qm)return selectMoon(null,QUASAR.subs.find(m=>m.id===b.dataset.qm));
   if(b.dataset.ask!==undefined||b.dataset.arm!==undefined){if(!b.classList.contains('armed')){document.querySelectorAll('#fbody .armed').forEach(x=>{x.classList.remove('armed')});b.classList.add('armed');b.dataset.o=b.textContent;b.textContent='Точно? ещё раз';setTimeout(()=>{if(b.isConnected&&b.classList.contains('armed')){b.classList.remove('armed');b.textContent=b.dataset.o}},3500);return}
-    toast(`Отправлено: «${b.dataset.o}» → ${S.sel.t?S.sel.t.tag:S.sel.u.id}`);b.classList.remove('armed');b.textContent=b.dataset.o}});
+    const pr=S.sel.u,f=pr&&(pr.fork||pr.research);const act=b.dataset.act;
+    toast(act==='pull'?`herdr-projects add "Влить свежий upstream/main из ${f.up}" --repo ${pr.id}`:act==='pr'?(f.tool==='gh'?`gh pr create --repo ${f.up} --head me:main --fill`:`glab mr create --target-project ${f.up} --fill`)+' — открыт в браузере':act==='tofork'?`${f.tool} repo fork ${f.up} --remote · origin → форк, upstream → ${f.up}`:`Отправлено: «${b.dataset.o}» → ${S.sel.t?S.sel.t.tag:S.sel.u.id}`);b.classList.remove('armed');b.textContent=b.dataset.o}});
 $('fclose').onclick=()=>{S.sel=null;ui()};
 
 function kanban(){
-  const pool=S.level==='nebula'?planetsOf(S.nebula):gTasks();const nw=gTasks().filter(t=>t.ask).length;$('wait').textContent=`Ждёт тебя · ${nw}`;const total=pool.length;
+  const pool=S.level==='nebula'?planetsOf(S.nebula):gTasks();const nw=gTasks().filter(t=>t.ask||['waiting','failed'].includes(t.st)).length;$('wait').textContent=`Ждёт тебя · ${nw}`;const total=pool.length;
   $('kanban').innerHTML=STAGES.map((s,i)=>{const ts=pool.filter(t=>s[2].includes(t.st));const w=ts.filter(t=>['waiting','failed'].includes(t.st)).length;
     return`${i?'<span class="arr">›</span>':''}<button data-s="${s[0]}" class="${S.filter===s[0]?'on':''}" aria-pressed="${S.filter===s[0]}">${s[1]} <b>${ts.length}</b>${w?`<span class="w">● ${w}</span>`:''}${S.v.kan==='bar'?`<span style="display:inline-block;height:3px;width:${Math.max(4,ts.length/total*60)}px;background:${stCol(s[2][0])};border-radius:2px"></span>`:''}</button>`}).join('');
 }
@@ -818,6 +905,115 @@ $('tadd').onsubmit=e=>{e.preventDefault();const i=e.target.querySelector('input'
 const toggleTodo=(on)=>{const t=$('todo');t.classList.toggle('open',on??!t.classList.contains('open'));focus()};
 $('btodo').onclick=()=>toggleTodo();$('tclose').onclick=()=>toggleTodo(false);
 
+
+/* ───────── добавить вселенную ───────── */
+// файловые системы машин (макет): папка → {git, origin, branch, board}
+const FS={
+ salehost:{'~/Projects':['AI/','herdr/','site-old/','notes.txt'],'~/Projects/AI':['ditis/','gis-next/','scratch/'],'~/Projects/herdr':['herdr-planner/','celestune-bar/'],
+  meta:{'~/Projects/AI/ditis':{git:1,origin:'git@github.com:me/ditis.git',branch:'main'},'~/Projects/AI/gis-next':{git:1,origin:'https://github.com/me/gis-next',branch:'develop'},'~/Projects/AI/scratch':{git:0},
+   '~/Projects/herdr/herdr-planner':{git:1,board:'herdr-planner'},'~/Projects/herdr/celestune-bar':{git:1,origin:'git@github.com:me/celestune-bar.git',branch:'main'},'~/Projects/site-old':{git:1,origin:'',branch:'master'}}},
+ 'vm-a':{'~/Projects':['infra/','site/','api/'],meta:{'~/Projects/infra':{git:1,board:'infra'},'~/Projects/site':{git:1,board:'site'},'~/Projects/api':{git:1,origin:'git@github.com:me/api.git',branch:'main'}}},
+};
+// хостинги: где человек залогинен (в продукте — gh auth status / glab auth status на той машине)
+const LOGINS={'github.com':{tool:'gh',user:'me'},'gitlab.yanao.ru':{tool:'glab',user:'aabaydulin'}};
+function hostOf(url){const m=url.match(/^(?:https?:\/\/|ssh:\/\/)?(?:[^@\/]+@)?([^:\/]+)[:\/]+([^\/]+)\/([^\/]+?)(?:\.git)?\/?$/);if(!m)return null;
+  const h=m[1].toLowerCase(),kind=h==='github.com'?'GitHub':/gitlab/.test(h)?'GitLab':null;const lg=LOGINS[h];
+  return{h,kind,tool:kind==='GitHub'?'gh':kind==='GitLab'?'glab':null,owner:m[2],repo:m[3],login:lg&&lg.user,own:lg&&lg.user===m[2]}}
+const AU={g:'salehost',mode:'',tab:'dir',path:'',url:'',dest:'',key:'',cur:0,running:false,dir:LS('projects_dir')||'~/Projects/'};
+const nameOf=s=>(s.replace(/\/+$/,'').split('/').pop()||'').replace(/\.git$/,'').replace(/[^A-Za-z0-9_.+-]/g,'-').slice(0,28);
+const keyOf=n=>{const w=n.split(/[-_.]/).filter(Boolean);let k=(w.length>1?w.map(x=>x[0]).join(''):n.slice(0,3)).toUpperCase().slice(0,4);const used=new Set([...PROJECTS,...FAR_PROJECTS].map(p=>p.key));let k0=k,i=2;while(used.has(k))k=k0+i++;return k};
+function openAddU(g){Object.assign(AU,{g,tab:'dir',path:'~/Projects/',url:'',key:'',running:false});AU.dest='';renderAddU();$('addu').hidden=false;setTimeout(()=>{const i=$('au-path');i&&i.focus()},30)}
+function sugs(){const fs=FS[AU.g]||{};const p=AU.path.replace(/\/+$/,'');const base=p.includes('/')&&!fs[p]?p.slice(0,p.lastIndexOf('/')):p;const part=fs[p]?'':p.slice(p.lastIndexOf('/')+1);
+  return (fs[base]||[]).filter(x=>x.endsWith('/')&&x.toLowerCase().startsWith(part.toLowerCase())).map(x=>{const full=base+'/'+x.slice(0,-1);return{full,m:(fs.meta||{})[full]}})}
+function renderAddU(){const g=GALAXIES.find(x=>x.id===AU.g);const far=!g.here;const el=$('addu');
+  const m=(FS[AU.g]?.meta||{})[AU.path.replace(/\/+$/,'')];
+  const nm=AU.tab==='dir'?nameOf(AU.path):nameOf(AU.url);const key=AU.key||(nm?keyOf(nm):'');
+  const dest=AU.dest||(AU.dir.replace(/\/?$/,'/')+nm);
+  const ss=AU.tab==='dir'?sugs():[];
+  let ready=false,info='';
+  if(AU.tab==='dir'){
+    if(!m)info=`<span class="dim">Начни вводить путь — подскажу папки ${far?'на '+g.label+' (ls по SSH, только чтение)':'на этой машине'}. <kbd>Tab</kbd> — дополнить, <kbd>↑↓</kbd> — выбрать.</span>`;
+    else if(m.board)info=`<span class="on">Уже на доске как <b>${m.board}</b></span> — добавлять не нужно. <button class="btn" data-go="${m.board}">Лететь к ней</button>`;
+    else if(!m.git)info=`<span class="err">Не git-репозиторий</span>: нет <code>.git</code>. Выбери другую папку или укажи адрес репозитория.`;
+    else{ready=true;info=`git ✓ · ветка <b>${m.branch}</b> · origin <code>${esc(m.origin||'нет')}</code><br>Имя на доске: <b>${nm}</b> <span class="dim">(доска даёт его по имени папки)</span>`}
+  }else{
+    if(!AU.url)info=`<span class="dim">git@host:user/repo.git или https://… Ключ SSH — у вашего ssh-agent${far?' на '+g.label:''}; планировщик его не хранит и не спрашивает.</span>`;
+    else{const H=hostOf(AU.url);
+      if(!H)info=`<span class="err">Не похоже на адрес репозитория</span>: нужен вид host:owner/repo`;
+      else{const mode=AU.mode||(H.own||!H.kind?'clone':'fork');AU.mode=mode;
+        const perm=!H.kind?'—':!H.login?`<span class="err">не залогинен в ${H.h}</span>: выполни <code>${H.tool} auth login${H.kind==='GitLab'||H.h!=='github.com'?' --hostname '+H.h:''}</code> ${far?'на '+g.label:''} и нажми «Проверить снова»`:H.own?`<span class="ok" style="color:var(--c-green)">запись есть</span> <span class="dim">(${H.tool==='gh'?`gh repo view ${H.owner}/${H.repo} --json viewerPermission → ADMIN`:`glab api projects/${H.owner}%2F${H.repo} → permissions: maintainer`})</span>`:`<span class="on" style="color:var(--c-yellow)">только чтение</span> <span class="dim">(${H.tool==='gh'?`gh repo view … → READ`:`glab api projects/… → permissions: нет`})</span>`;
+        const opt=(v,t,d,dis)=>`<label style="text-transform:none;letter-spacing:0;display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:var(--pl-text);font-size:12px;${dis?'opacity:.4':''}"><input type="radio" name="au-mode" value="${v}" ${mode===v?'checked':''} ${dis?'disabled':''} style="width:auto;margin-top:2px"><span><b>${t}</b><br><span class="dim">${d}</span></span></label>`;
+        ready=!!H.login||!H.kind;
+        info=`Хостинг: <b>${H.kind||H.h+' (неизвестный — только клон, без форка и PR)'}</b>${H.kind?` · ${H.h} · через <code>${H.tool}</code>${H.login?` · ты — ${H.login}`:''}`:''}<br>Репозиторий: <b>${H.owner}/${H.repo}</b> · право: ${perm}
+         ${H.kind&&H.login?`<div style="margin-top:6px">${opt('clone','Клон — своё, есть запись',`origin = ${H.owner}/${H.repo}; работа и слияние прямо в него`,!H.own)}${opt('fork',`Форк — чужое, хочу менять`,`${H.tool} repo fork ${H.owner}/${H.repo} --clone → origin = ${H.login}/${H.repo}, upstream = ${H.owner}/${H.repo}; изменения в оригинал — ${H.kind==='GitHub'?'PR':'MR'} из форка`,H.own)}${opt('research','Только изучать — клон без записи','задачи по умолчанию исследовательские (research.only true); позже можно превратить в форк',false)}</div>`:''}
+         <div style="margin-top:6px">Склонирую в <code>${esc(dest)}</code> ${far?'на '+g.label:''} · имя на доске: <b>${nm}</b></div>
+         ${H.kind==='GitLab'?`<div class="dim" style="margin-top:4px">GitLab: доска открывает PR только на GitHub, поэтому для этого репо выставлю <code>merge.pr false</code> и <code>merge.checks none</code> — слияние локально, без PR.</div>`:''}`}}}
+  el.innerHTML=`<header><b>Добавить вселенную в Галактику ${g.label}</b><button class="btn" id="au-x" style="min-height:22px;padding:0 8px">✕</button></header><div class="bd">
+   <div class="tabs" role="tablist"><button class="btn ${AU.tab==='dir'?'on':''}" data-tab="dir">Папка с git ${far?'на '+g.label:'на этой машине'}</button><button class="btn ${AU.tab==='url'?'on':''}" data-tab="url">Адрес репозитория</button></div>
+   ${AU.tab==='dir'?`<label>Папка</label><input id="au-path" value="${esc(AU.path)}" autocomplete="off" spellcheck="false" aria-autocomplete="list">${ss.length?`<div class="sug">${ss.map((x,i)=>`<div data-p="${esc(x.full)}" class="${i===AU.cur?'cur':''}"><span>${esc(x.full)}</span><span class="m ${!x.m?'':x.m.board?'on':x.m.git?'ok':'no'}">${!x.m?'папка':x.m.board?'уже на доске':x.m.git?'git · '+(x.m.branch||''):'не git'}</span></div>`).join('')}</div>`:''}`
+   :`<label>Адрес репозитория</label><input id="au-url" value="${esc(AU.url)}" placeholder="git@github.com:me/project.git · https://gitlab.yanao.ru/team/app" spellcheck="false"><div class="dim" style="font-size:11px;margin-top:3px">примеры: <a href="#" data-ex="git@github.com:me/notes.git">своё на GitHub</a> · <a href="#" data-ex="https://github.com/torvalds/subsurface">чужое на GitHub</a> · <a href="#" data-ex="https://gitlab.yanao.ru/gis/geo-portal">GitLab yanao</a> · <a href="#" data-ex="https://gitlab.com/inkscape/inkscape">gitlab.com (не залогинен)</a></div>
+     <label>Клонировать в</label><input id="au-dest" value="${esc(dest)}" spellcheck="false"><div class="dim" style="font-size:11px;margin-top:3px">Папка по умолчанию — <code>${esc(AU.dir)}</code> на ${g.label} (настройки планировщика: <code>projects_dir</code>) · <a href="#" id="au-dir" style="color:var(--pl-accent)">изменить</a></div>`}
+   <div class="info">${info}</div>
+   ${ready?`<div class="grid2"><div><label>Ключ задач</label><div class="dim" style="font-size:11px">${key}-1, ${key}-2… — доска даёт ключ сама; если поменять, планировщик выполнит <code>herdr-projects set repo.key</code></div></div><div><label>&nbsp;</label><input id="au-key" value="${key}" maxlength="6" style="text-transform:uppercase"></div></div>`:''}
+   <div class="act"><button class="btn primary" id="au-go" ${ready&&!AU.running?'':'disabled'}>${AU.tab==='url'?'Клонировать и добавить':'Добавить на доску'}</button><button class="btn" id="au-cancel">Отмена</button><span class="dim" style="font-size:11px">${far?'всё выполняется на '+g.label+' по SSH':''}</span></div>
+   <ol class="steps" id="au-steps"></ol></div>`;
+  if(AU.steps)drawSteps();
+}
+function stepsFor(){const g=GALAXIES.find(x=>x.id===AU.g);const ssh=g.here?'':`ssh ${g.target} … `;const nm=AU.tab==='dir'?nameOf(AU.path):nameOf(AU.url);
+  const path=AU.tab==='dir'?AU.path.replace(/\/+$/,''):(AU.dest||AU.dir.replace(/\/?$/,'/')+nm);const key=($('au-key')&&$('au-key').value.toUpperCase())||keyOf(nm);
+  const reg=S.v.reg==='cmd'?`herdr-projects repo add ${path}`:`herdr-projects add "Знакомство с проектом ${nm}" --repo ${path}`;
+  const st=[];const H=AU.tab==='url'?hostOf(AU.url):hostOf((FS[AU.g]?.meta||{})[path]?.origin||'')||{};const mode=AU.tab==='url'?AU.mode:'clone';
+  if(AU.tab==='url'){
+    if(H.kind)st.push({t:`Вход в ${H.h}`,c:`${ssh}${H.tool} auth status${H.h!=='github.com'?' --hostname '+H.h:''}`,d:400});
+    st.push({t:'Право записи у хостинга',c:H.tool==='gh'?`${ssh}gh repo view ${H.owner}/${H.repo} --json viewerPermission`:H.tool?`${ssh}glab api projects/${H.owner}%2F${H.repo}`:`${ssh}git ls-remote --heads ${AU.url}`,d:500});
+    if(mode==='fork'){st.push({t:`Форк в ${H.login}/${H.repo} и клон в ${path}`,c:`${ssh}cd ${AU.dir} && ${H.tool} repo fork ${H.owner}/${H.repo} --clone`,d:2600,bar:1});
+      st.push({t:'origin = форк, upstream = оригинал',c:`${ssh}git -C ${path} remote -v`,d:300})}
+    else st.push({t:`Клонирование в ${path}`,c:`${ssh}git clone --progress ${AU.url} ${path}`,d:2600,bar:1})}
+  else st.push({t:'Проверка папки',c:`${ssh}git -C ${path} rev-parse --show-toplevel`,d:500});
+  st.push({t:'Регистрация в доске herdr-projects'+(g.here?'':' '+g.label),c:ssh+reg,d:900,note:S.v.reg==='cmd'?'G2: такой команды в herdr-projects 1.2.4 нет — нужна в плагине':'G1: задача встаёт в очередь без агента; её можно сразу архивировать'});
+  if(key!==keyOf(nm))st.push({t:`Ключ проекта ${key}`,c:`${ssh}herdr-projects set repo.key ${key} --repo ${nm}`,d:400});
+  else st.push({t:`Ключ проекта ${key}`,c:'доска дала ключ сама',d:200});
+  if(mode==='research')st.push({t:'Только изучать: задачи исследовательские',c:`${ssh}herdr-projects set research.only true --repo ${nm}`,d:300});
+  if(H.kind==='GitLab')st.push({t:'GitLab: слияние локально, без PR',c:`${ssh}herdr-projects set merge.pr false --repo ${nm} && herdr-projects set merge.checks none --repo ${nm}`,d:400});
+  st.push({t:'Туманность появилась',c:'перечитываю доску',d:300});
+  AU.H=H;AU.M=mode;
+  return{st,nm,key,path}}
+function drawSteps(){const A=AU.steps;$('au-steps').innerHTML=A.st.map((x,i)=>{const s=i<A.i?'ok':i===A.i?(A.err?'err':'run'):'wait';
+  return`<li class="${s}"><span class="i">${s==='ok'?'✓':s==='err'?'✕':s==='run'?'<span class="spin" style="display:inline-block;width:9px;height:9px;border:2px solid var(--pl-accent);border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite"></span>':'·'}</span><div>${esc(x.t)}<div><code>${esc(x.c)}</code></div>${x.note?`<div class="dim" style="font-size:11px">${esc(x.note)}</div>`:''}${x.bar&&s!=='wait'?`<div class="bar"><i style="width:${s==='ok'?100:A.pct|0}%"></i></div><div class="dim" style="font-size:11px">${s==='ok'?'готово':A.pct<30?`Counting objects: ${A.pct*3|0}%`:A.pct<85?`Receiving objects: ${A.pct|0}% · ${(A.pct*.21).toFixed(1)} МиБ`:`Resolving deltas: ${A.pct|0}%`}</div>`:''}${s==='err'?`<div class="err">${esc(x.fail)}</div><button class="btn" id="au-retry">Повторить</button>`:''}</div></li>`}).join('')}
+function runAddU(){const A=AU.steps=stepsFor();A.i=0;A.pct=0;AU.running=true;renderAddU();
+  const next=()=>{if(A.i>=A.st.length)return done();const x=A.st[A.i];if(x.fail){A.err=true;AU.running=false;renderAddU();return}
+    if(x.bar){const t0=performance.now();const tick=()=>{A.pct=Math.min(100,(performance.now()-t0)/x.d*100);drawSteps();if(A.pct<100)setTimeout(tick,120);else{A.i++;drawSteps();next()}};tick()}
+    else setTimeout(()=>{A.i++;drawSteps();next()},x.d)};
+  const done=()=>{AU.running=false;const g=GALAXIES.find(x=>x.id===AU.g);const list=g.here?PROJECTS:FAR_PROJECTS;
+    const pr={id:A.nm,key:A.key,color:'yellow',angle:5.8,lag:null};
+    if(S.data==='big'){pr.pos=V(Math.cos(5.8)*360,0,Math.sin(5.8)*360);pr.scale=.5}
+    const H=AU.H||{};if(AU.M==='fork')pr.fork={up:`${H.owner}/${H.repo}`,behind:0,tool:H.tool,kind:H.kind};if(AU.M==='research')pr.research={up:`${H.owner}/${H.repo}`,behind:0,tool:H.tool,kind:H.kind};if(H.kind==='GitLab')pr.gitlab=true;
+    list.push(pr);indexTasks();tree();toast(`Вселенная ${A.nm} · ${A.key} добавлена в Галактику ${g.label}`);
+    const sum=[`<b>${A.nm} · ${A.key}</b> в Галактике ${g.label}`,`папка <code>${esc(A.path)}</code>`,
+      H.kind?`хостинг: ${H.kind} (${H.h})`:'',AU.M==='fork'?`форк: origin = ${H.login}/${H.repo}, upstream = ${H.owner}/${H.repo}; изменения в оригинал — кнопкой «${H.kind==='GitHub'?'PR':'MR'} в оригинал»`:AU.M==='research'?'только изучать: research.only true — задачи исследовательские':AU.tab==='url'?`клон: origin = ${H.owner}/${H.repo}`:'',
+      H.kind==='GitLab'?'<b>merge.pr false · merge.checks none</b> — доска сливает локально, без PR (PR открывает только на GitHub)':''].filter(Boolean);
+    $('au-steps').insertAdjacentHTML('afterend',`<div class="info" style="border-color:var(--c-green)"><b style="color:var(--c-green)">Готово.</b><br>${sum.join('<br>')}<div class="act"><button class="btn primary" id="au-fly">Лететь к ней</button></div></div>`);
+    $('au-fly').onclick=()=>{$('addu').hidden=true;AU.steps=null;dive(pr,g.id)}};
+  next()}
+function T0P(pr){} // в продукте: снимок доски перечитывается по notify/SSE
+$('addu').addEventListener('input',e=>{const t=e.target;if(t.id==='au-path'){AU.path=t.value;AU.cur=0;const pos=t.selectionStart;renderAddU();const i=$('au-path');i.focus();i.setSelectionRange(pos,pos)}
+  else if(t.id==='au-url'){AU.url=t.value;const pos=t.selectionStart;renderAddU();const i=$('au-url');i.focus();i.setSelectionRange(pos,pos)}
+  else if(t.id==='au-dest')AU.dest=t.value;else if(t.id==='au-key')AU.key=t.value.toUpperCase()});
+$('addu').addEventListener('keydown',e=>{if(e.target.id!=='au-path')return;const ss=sugs();
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();AU.cur=(AU.cur+(e.key==='ArrowDown'?1:-1)+ss.length)%Math.max(1,ss.length);renderAddU();$('au-path').focus()}
+  else if((e.key==='Tab'||e.key==='Enter')&&ss[AU.cur]){e.preventDefault();AU.path=ss[AU.cur].full+'/';AU.cur=0;renderAddU();const i=$('au-path');i.focus();i.setSelectionRange(1e3,1e3)}
+  else if(e.key==='Escape')$('addu').hidden=true});
+$('addu').addEventListener('click',e=>{if(e.target.name==='au-mode'){AU.mode=e.target.value;return renderAddU()}
+  const b=e.target.closest('button,[data-p],a');if(!b)return;
+  if(b.id==='au-x'||b.id==='au-cancel'){$('addu').hidden=true;AU.steps=null;return}
+  if(b.dataset.tab){AU.tab=b.dataset.tab;AU.steps=null;return renderAddU()}
+  if(b.dataset.p){AU.path=b.dataset.p+'/';renderAddU();$('au-path').focus();return}
+  if(b.dataset.go){const pr=[...PROJECTS,...FAR_PROJECTS].find(p=>p.id===b.dataset.go);$('addu').hidden=true;return dive(pr,AU.g)}
+  if(b.id==='au-dir'){e.preventDefault();const v=(prompt('Папка для клонов',AU.dir)||AU.dir);AU.dir=v;LSset('projects_dir',v);return renderAddU()}
+  if(b.dataset.ex){e.preventDefault();AU.url=b.dataset.ex;AU.mode='';AU.steps=null;return renderAddU()}
+  if(b.id==='au-retry'){AU.url=AU.url.replace(/private|denied/g,'');AU.steps=null;return renderAddU()}
+  if(b.id==='au-go'){if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent=AU.tab==='url'?'Точно? Клонировать и зарегистрировать':'Точно? Зарегистрировать на доске';return}runAddU()}});
+
 /* ───────── космический поиск ───────── */
 function index(){const r=[];
   for(const g of GALAXIES)r.push({k:'Галактики',ic:'✺',t:`Галактика ${g.label}`,path:g.target||'эта машина',st:g.ok===false?'failed':null,stl:g.ok===false?'нет связи':g.here?'':'на связи',go:()=>selectGalaxy(g),s:`${g.label} ${g.target||''}`});
@@ -865,6 +1061,8 @@ addEventListener('keydown',e=>{
   else if(k==='/'){e.preventDefault();$('bchat').click();setTimeout(()=>$('compose').querySelector('textarea').focus(),50)}
   else if(k==='b')selectQuasar(S.galaxy!=='salehost'?'here':true);
 });
+// потеря фокуса окна: отпустить все клавиши, иначе корабль летит сам
+const releaseKeys=()=>{for(const k in keys)keys[k]=false};addEventListener('blur',releaseKeys);document.addEventListener('visibilitychange',releaseKeys);
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;keys[swap(k)]=false;if(e.key==='Shift')keys.shift=false});
 function setMode(m){S.mode=m;if(m==='manual'){flight=null;syncLook();S.hintOff=false;const r=Math.hypot(cam.pos.x,cam.pos.z);if(r>R_BOUND-30){const k=(R_BOUND-60)/r;flyTo(V(cam.pos.x*k,Math.min(cam.pos.y,140),cam.pos.z*k),cam.tgt,{warp:.4})}}else{$('edge').hidden=true;cam.speed=0;cam.bank=0;if(document.pointerLockElement)document.exitPointerLock()}ui()}
 $('mode').onclick=e=>{const b=e.target.closest('button');b&&setMode(b.dataset.mode)};
@@ -879,10 +1077,11 @@ function applyTheme(){const t=THEMES[S.theme],r=document.documentElement.style;
   for(const[k,v]of Object.entries(m))r.setProperty('--c-'+k,t[v]);document.documentElement.dataset.mode=t.mode}
 $('theme').innerHTML=Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.label} · ${t.mode==='light'?'светлая':'тёмная'}</option>`).join('');
 $('theme').value=S.theme;$('simple').value=S.simple?'1':'0';
-for(const k of['chat','ship','hint','name','kan','vert','sens','inv'])$('v'+k).value=S.v[k];$('sensv').textContent='×'+S.v.sens;
+for(const k of['chat','ship','hint','name','kan','vert','sens','inv','reg'])$('v'+k).value=S.v[k];$('sensv').textContent='×'+S.v.sens;
 $('vsens').addEventListener('input',e=>{S.v.sens=e.target.value;$('sensv').textContent='×'+S.v.sens});
 $('tw').addEventListener('change',e=>{const id=e.target.id;
   if(id==='theme'){S.theme=e.target.value;LSset('theme',S.theme);applyTheme()}
+  else if(id==='data'){setData(e.target.value);const[p,t]=overview();cam.pos=p;cam.tgt=t}
   else if(id==='simple'){S.simple=e.target.value==='1';LSset('simple',S.simple?'1':'0')}
   else{S.v[id.slice(1)]=e.target.value;$('sensv').textContent='×'+S.v.sens;LSset('v',JSON.stringify(S.v));if(id==='vhint'&&e.target.value==='coach')coach(0)}
   ui()});
@@ -900,11 +1099,16 @@ const SCREENS=[
  ['10 · Нет связи: vm-b',()=>{reset();selectGalaxy(GALAXIES[2])}],
  ['11 · Вселенная, отставание',()=>{reset();dive(PROJECTS[0])}],
  ['12 · Первый вход (C2)',()=>{reset();home();coach(0)}],
+ ['13 · 50 вселенных',()=>{reset();setData('big');$('data').value='big';home()}],
+ ['14 · Добавить вселенную',()=>{reset();home();openAddU('salehost')}],
+ ['15 · Добавить: чужое (форк)',()=>{reset();home();openAddU('salehost');AU.tab='url';AU.url='https://github.com/torvalds/subsurface';renderAddU()}],
+ ['16 · Форк во вселенной',()=>{reset();dive(PROJECTS.find(p=>p.id==='beta'))}],
 ];
-function reset(){closePop();toggleTodo(false);$('link').hidden=true;$('coach').hidden=true;S.galaxy='salehost';S.mode='auto';S.filter=null;S.chatOpen=true;$('nav').classList.remove('off');$('edge').hidden=true}
+function reset(){$('addu').hidden=true;if(S.data!=='demo'){setData('demo');$('data').value='demo'}closePop();toggleTodo(false);$('link').hidden=true;$('coach').hidden=true;S.galaxy='salehost';S.mode='auto';S.filter=null;S.chatOpen=true;$('nav').classList.remove('off');$('edge').hidden=true}
 $('screens').innerHTML=SCREENS.map((s,i)=>`<button class="btn" data-i="${i}">${s[0]}</button>`).join('');
 $('screens').onclick=e=>{const b=e.target.closest('button');b&&SCREENS[+b.dataset.i][1]()};
 
+$('data').value=S.data;setData(S.data);{const[p,t]=overview();cam.pos=p;cam.tgt=t}
 applyTheme();renderTodo();ui();requestAnimationFrame(frame);
 const start=QS.get('screen');if(QS.has('tw')||LS('twopen')!=='1')$('tw').classList.add('min');if(start&&SCREENS[start-1])setTimeout(()=>SCREENS[start-1][1](),100);
 </script>
