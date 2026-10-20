@@ -118,6 +118,9 @@ table.lag td,table.lag th{padding:3px 4px;border-bottom:1px solid var(--pl-line)
 .btn.armed{background:var(--c-yellow);color:var(--c-bg);border-color:var(--c-yellow)}
 .moonl{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:5px;cursor:pointer}
 .moonl:hover{background:var(--pl-hover)}
+.moonl.tri.cur{outline:1px solid var(--pl-accent);background:color-mix(in srgb,var(--pl-accent) 12%,transparent)}
+.moonl.tri.done{opacity:.45;text-decoration:line-through}
+.moonl.tri:focus{outline:2px solid var(--pl-accent)}
 
 /* ── чат ── */
 #chat{left:50%;bottom:62px;transform:translateX(-50%);width:min(76ch,calc(100vw - 800px));min-width:min(460px,calc(100vw - 800px));max-height:38vh;display:flex;flex-direction:column;font-size:15px;transition:transform var(--m-med) var(--m-ease),opacity var(--m-med)}
@@ -746,7 +749,7 @@ cv.addEventListener('click',e=>{if(S.mode==='manual')return;const h=pick(e.clien
 /* ───────── действия выбора ───────── */
 function dive(pr,gid){if(gid)enterGalaxy(gid);S.level='nebula';S.nebula=pr.id;S.sel={u:pr};const [p,t]=atNebula(pr);flyTo(p,t,{dive:true,onArrive:()=>{}});ui()}
 function enterGalaxy(id){if(S.galaxy===id)return;const g=GALAXIES.find(x=>x.id===id);S.galaxy=id;const lk=$('link');if(g.here){lk.hidden=true}else{lk.hidden=false;lk.className='';lk.innerHTML=`на связи · <b>${g.label}</b> · herdr-projects ${g.version} <span class="dim">· все действия идут туда · <kbd>H</kbd> домой</span>`}}
-function selectTask(t,fly=true){enterGalaxy(t.g||'salehost');S.level='nebula';S.nebula=t.repo;S.sel={t};if(fly){const[p,q]=atPlanet(t);flyTo(p,q,{warp:.8})}ui()}
+function selectTask(t,fly=true){if(typeof TRI!=='undefined'&&!TRI.opening)TRI.on=false;enterGalaxy(t.g||'salehost');S.level='nebula';S.nebula=t.repo;S.sel={t};if(fly){const[p,q]=atPlanet(t);flyTo(p,q,{warp:.8})}ui()}
 function selectMoon(t,m,fly=true){if(t)enterGalaxy(t.g||'salehost');S.sel={t,m,quasar:!t};if(t){S.level='nebula';S.nebula=t.repo}if(fly){const[p,q]=t?atPlanet(t):atQuasar();flyTo(p,q,{warp:.6})}ui()}
 function selectQuasar(fly=true){if(S.galaxy!=='salehost'&&fly!=='here')enterGalaxy('salehost');S.level='galaxy';S.nebula=null;S.sel={quasar:true};if(fly!==false){const[p,t]=atQuasar();flyTo(p,t)}ui()}
 function home(){S.level='galaxy';S.nebula=null;S.sel=null;S.galaxy='salehost';$('link').hidden=true;const[p,t]=overview();flyTo(p,t);ui()}
@@ -780,7 +783,7 @@ function crumbs(){
   $('crumbs').innerHTML=(S.level!=='galaxy'||S.sel?`<button data-i="back" title="Esc">←</button>`:'')+c.map((x,i)=>`${i?'<span class="sep">›</span>':''}<button data-i="${i}">${esc(x[0])}</button>`).join('');
   $('crumbs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i==='back')back();else c[+b.dataset.i][1]()};
 }
-function back(){if(S.sel&&S.sel.m&&S.sel.t)return selectTask(S.sel.t);if(S.sel&&S.sel.t)return dive(projOf(S.sel.t));home()}
+function back(){if(TRI.on&&S.sel&&S.sel.t)return triShow();if(S.sel&&S.sel.m&&S.sel.t)return selectTask(S.sel.t);if(S.sel&&S.sel.t)return dive(projOf(S.sel.t));home()}
 const fmt=d=>{const s=d.toDateString()===T0.toDateString();return s?'Сегодня':d.toLocaleDateString('ru-RU')};
 function tree(){
   const out=[];const F=S.folds;const fold=(k,def)=>F[k]===undefined?def:F[k];
@@ -846,6 +849,7 @@ function focus(){
   else if(sel.t){const t=sel.t;const tr=t.closing&&!sel.ru;
    h=`<div class="dim">${t.repo} · создана ${t.created.toLocaleDateString('ru-RU')}</div><h2>${t.tag} · ${esc(t.title)}</h2>
    <div class="row s-${t.st}"><span class="chip" style="color:var(--s);border-color:var(--s)">${STAT[t.st]}</span><span class="chip">${t.agent}</span>${(t.after||[]).map(a=>`<span class="chip">after ${([...TASKS,...FTASKS].find(x=>x.id===a)||{tag:a}).tag}</span>`).join('')}</div>
+   ${TRI.on?`<div class="req" style="border-style:dashed">Разбор «Ждёт тебя» · ${TRI.cur+1} из ${triList().length} · ответь или <kbd>Esc</kbd> — вернёшься к списку</div>`:''}
    ${t.ask?`<h3>Запрос к тебе</h3><div class="req">${esc(t.ask.q)}<div class="opts">${t.ask.opts.map((o,i)=>`<button class="btn" data-ask="${i}">${esc(o)}</button>`).join('')}</div></div>`:''}
    <h3>Итог агента</h3>${t.closing?`<div class="closing" id="cl">${esc(sel.ru?t.closingRu:t.closing)}</div><div class="row" style="margin-top:6px">${tr?`<button class="btn" id="tr">Перевести на русский</button><span class="dim">текст на английском</span>`:`<button class="btn" id="tro">оригинал</button><span class="dim">перевод · claude-haiku-5-5</span>`}</div>`:'<div class="closing dim">Агент ещё работает.</div>'}
    ${t.subs?`<h3>Субагенты · ${t.subs.length}</h3>`+t.subs.map(m=>`<div class="moonl" data-moon="${m.id}"><span>${m.role} · «${esc(m.title)}»</span><span class="dim">${m.state==='quiet'?'затих':m.min+' мин'}</span></div>`).join(''):''}
@@ -860,7 +864,8 @@ function focus(){
   else if(sel.quasar){h=`<div class="dim">центр Галактики ${S.galaxy}</div><h2>${S.galaxy==="salehost"?QN()+" · Координатор":"Координатор "+S.galaxy}</h2><div class="row"><span class="chip">работает</span><span class="chip">claude/opus-5.5</span></div>
    <h3>Лимиты подписок = аккреционный диск</h3>${[['claude · 5 ч','62 %','сброс в 17:00 · 2 ч 28 мин'],['codex · 5 ч','38 %','сброс в 18:40'],['claude · неделя','84 %','сброс 23.10']].map(x=>`<div class="moonl"><span>${x[0]}</span><span>${x[1]} <span class="dim">${x[2]}</span></span></div>`).join('')}
    <h3>Спутники Координатора</h3>${S.galaxy!=='salehost'?'<div class="dim">нет данных: субагенты далёкой машины не передаются</div>':''}${(S.galaxy==='salehost'?QUASAR.subs:[]).map(m=>`<div class="moonl" data-qm="${m.id}"><span>${m.role} · «${esc(m.title)}»</span><span class="dim">${m.min} мин</span></div>`).join('')}
-   <h3>Ждут тебя</h3>${gTasks().filter(t=>t.ask).map(t=>`<div class="moonl" data-go="${t.id}"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.ask.q)}</span><span>→</span></div>`).join('')}`}
+   <h3 id="waith">Ждут тебя · ${triList().filter(t=>!TRI.done[t.id]).length} из ${triList().length}</h3>${triList().map((t,i)=>`<div class="moonl tri ${TRI.done[t.id]?'done':''} ${i===TRI.cur?'cur':''}" data-tri="${i}" tabindex="-1"><span><span class="dot s-${t.st}"></span> ${t.tag} ${esc(t.ask.q)}</span><span>${TRI.done[t.id]?'✓ '+esc(TRI.done[t.id]):'→'}</span></div>`).join('')}
+   <div class="dim" style="font-size:11px;margin-top:6px">↑↓ — выбрать · Enter — открыть запрос · после ответа или Esc вернёшься сюда, к следующему</div>`}
   else if(sel.g){const g=sel.g;h=`<div class="dim">далёкая галактика · ${g.target}</div><h2>Галактика ${g.label}</h2>${g.ok?`<div class="row"><span class="chip">на связи</span><span class="chip">herdr-projects ${g.version}</span><span class="chip">${g.tasks} задач</span></div><p class="dim">Чат, tell, approve, after — уходят на ${g.label} по SSH той же формой, что у доски. Экран агента — через herdr --remote, файлы — yazi по ssh -t в локальном терминале; картинки из чата той машины не показываются.</p>`:`<div class="req" style="border-color:var(--c-red)">нет связи: ${esc(g.why)}<br><span class="dim">${esc(g.detail)}</span></div>`}`}
   $('fbody').innerHTML=h;
 }
@@ -873,13 +878,25 @@ $('fbody').addEventListener('click',e=>{const b=e.target.closest('button,[data-g
     if(b.dataset.do==='yazi'){if(!far)return toast(`Открыт yazi в папке задачи ${t.tag} (её worktree)`);const g=GALAXIES.find(x=>x.id===far);if(g.yazi)return toast(yaziOpen(g,t));return yaziInstall(g,t,b)}}
   if(b.id==='tr'){const cl=$('cl');cl.classList.add('loading');b.textContent='перевожу…';b.disabled=true;setTimeout(()=>{S.sel.ru=true;focus()},700);return}
   if(b.id==='tro'){S.sel.ru=false;return focus()}
+  if(b.dataset.tri!==undefined)return triOpen(+b.dataset.tri);
   if(b.dataset.go)return b.dataset.go==='q'?selectQuasar():selectTask([...TASKS,...FTASKS].find(t=>t.id===b.dataset.go));
   if(b.dataset.moon)return selectMoon(S.sel.t,S.sel.t.subs.find(m=>m.id===b.dataset.moon));
   if(b.dataset.qm)return selectMoon(null,QUASAR.subs.find(m=>m.id===b.dataset.qm));
   if(b.dataset.ask!==undefined||b.dataset.arm!==undefined){if(!b.classList.contains('armed')){document.querySelectorAll('#fbody .armed').forEach(x=>{x.classList.remove('armed')});b.classList.add('armed');b.dataset.o=b.textContent;b.textContent='Точно? ещё раз';setTimeout(()=>{if(b.isConnected&&b.classList.contains('armed')){b.classList.remove('armed');b.textContent=b.dataset.o}},3500);return}
     const pr=S.sel.u,f=pr&&(pr.fork||pr.research);const act=b.dataset.act;
+    if(TRI.on&&S.sel.t&&b.dataset.ask!==undefined){toast(`Ответ «${b.dataset.o}» → ${S.sel.t.tag} · назад к «Ждёт тебя»`);b.classList.remove('armed');return triDone(S.sel.t,b.dataset.o)}
     toast(act==='pull'?`herdr-projects add "Влить свежий upstream/main из ${f.up}" --repo ${pr.id}`:act==='pr'?(f.tool==='gh'?`gh pr create --repo ${f.up} --head me:main --fill`:`glab mr create --target-project ${f.up} --fill`)+' — открыт в браузере':act==='tofork'?`${f.tool} repo fork ${f.up} --remote · origin → форк, upstream → ${f.up}`:`Отправлено: «${b.dataset.o}» → ${S.sel.t?S.sel.t.tag:S.sel.u.id}`);b.classList.remove('armed');b.textContent=b.dataset.o}});
-$('fclose').onclick=()=>{S.sel=null;ui()};
+$('fclose').onclick=()=>{S.sel=null;TRI.on=false;ui()};
+/* ───────── «Ждёт тебя» — очередь разбора ───────── */
+const TRI={on:false,cur:0,done:{},scroll:0};
+const triList=()=>gTasks().filter(t=>t.ask);
+function triShow(){TRI.on=false;selectQuasar(S.galaxy!=='salehost'?'here':true);
+  const fb=$('fbody');fb.scrollTop=TRI.scroll||$('waith').offsetTop-8;const el=fb.querySelector('.tri.cur');el&&el.focus({preventScroll:true})}
+function triOpen(i){TRI.cur=i;TRI.scroll=$('fbody').scrollTop;TRI.on=true;TRI.opening=true;const t=triList()[i];selectTask(t);TRI.opening=false}
+function triDone(t,what){TRI.done[t.id]=what;const L=triList();let n=L.findIndex((x,j)=>j>TRI.cur&&!TRI.done[x.id]);if(n<0)n=L.findIndex(x=>!TRI.done[x.id]);if(n>=0)TRI.cur=n;setTimeout(triShow,500)}
+$('fbody').addEventListener('keydown',e=>{if(!e.target.classList.contains('tri'))return;const L=triList();
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();TRI.cur=(TRI.cur+(e.key==='ArrowDown'?1:-1)+L.length)%L.length;$('fbody').querySelectorAll('.tri').forEach((x,i)=>x.classList.toggle('cur',i===TRI.cur));$('fbody').querySelector('.tri.cur').focus()}
+  else if(e.key==='Enter'){e.preventDefault();triOpen(TRI.cur)}});
 
 function kanban(){
   const pool=S.level==='nebula'?planetsOf(S.nebula):gTasks();const nw=gTasks().filter(t=>t.ask||['waiting','failed'].includes(t.st)).length;$('wait').textContent=`Ждёт тебя · ${nw}`;const total=pool.length;
@@ -1190,14 +1207,14 @@ addEventListener('keydown',e=>{
   else if(k==='f'&&S.sel)$('focus').classList.toggle('off');
   else if(k==='t')toggleTodo();
   else if(k==='/'){e.preventDefault();$('bchat').click();setTimeout(()=>$('compose').querySelector('textarea').focus(),50)}
-  else if(k==='b')selectQuasar(S.galaxy!=='salehost'?'here':true);
+  else if(k==='b'){TRI.scroll=0;triShow()}
 });
 // потеря фокуса окна: отпустить все клавиши, иначе корабль летит сам
 const releaseKeys=()=>{for(const k in keys)keys[k]=false};addEventListener('blur',releaseKeys);document.addEventListener('visibilitychange',releaseKeys);
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;keys[swap(k)]=false;if(e.key==='Shift')keys.shift=false});
 function setMode(m){S.mode=m;if(m==='manual'){flight=null;syncLook();S.hintOff=false;const r=Math.hypot(cam.pos.x,cam.pos.z);if(r>R_BOUND-30){const k=(R_BOUND-60)/r;flyTo(V(cam.pos.x*k,Math.min(cam.pos.y,140),cam.pos.z*k),cam.tgt,{warp:.4})}}else{$('edge').hidden=true;cam.speed=0;cam.bank=0;if(document.pointerLockElement)document.exitPointerLock()}ui()}
 $('mode').onclick=e=>{const b=e.target.closest('button');b&&setMode(b.dataset.mode)};
-$('wait').onclick=()=>selectQuasar(S.galaxy!=='salehost'?'here':true);
+$('wait').onclick=()=>{TRI.scroll=0;triShow()};
 
 /* ───────── toast ───────── */
 let tT;function toast(s){const t=$('toast');t.textContent=s;t.hidden=false;clearTimeout(tT);tT=setTimeout(()=>t.hidden=true,3200)}
