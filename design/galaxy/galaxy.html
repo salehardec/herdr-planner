@@ -286,6 +286,9 @@ body.simple .ti{min-height:32px;font-size:13px}
   <label>Вариант B · корабль</label><select id="vship"><option value="third">B1 — от третьего лица (по плану)</option><option value="small">B2 — маленький, только в полёте</option></select>
   <label>Вариант C · подсказки новичку</label><select id="vhint"><option value="card">C1 — карточка в углу</option><option value="coach">C2 — 3 шага при первом входе</option></select>
   <label>Вариант D · имя центра</label><select id="vname"><option value="Квазар">D1 — Квазар (рекомендация плана)</option><option value="Пульсар">D2 — Пульсар</option></select>
+  <label>Вариант F · вертикаль в ручном полёте</label><select id="vvert"><option value="c">F1 — Space вверх, C вниз, Shift форсаж</option><option value="shift">F2 — Space вверх, Shift вниз</option></select>
+  <label>Мышь: чувствительность <span id="sensv"></span></label><input type="range" id="vsens" min="0.3" max="3" step="0.1" style="width:100%">
+  <label>Мышь: вертикаль</label><select id="vinv"><option value="0">обычная</option><option value="1">инверсия</option></select>
   <label>Вариант E · канбан</label><select id="vkan"><option value="strip">E1 — строка-стадии со стрелками</option><option value="bar">E2 — строка + полоса долей</option></select>
 </div>
 
@@ -370,7 +373,7 @@ let TODOS=[
 ];
 
 /* ───────── состояние ───────── */
-const S={level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip'}};
+const S={level:'galaxy',galaxy:'salehost',nebula:null,sel:null,mode:'auto',filter:null,folds:{},theme:QS.get('theme')||LS('theme')||'americano-night',simple:LS('simple')==='1',chatOpen:true,shown:3,hintOff:false,armed:null,v:{chat:'bottom',ship:'third',hint:'card',name:'Квазар',kan:'strip',vert:'c',sens:'1',inv:'0'}};
 try{Object.assign(S.v,JSON.parse(LS('v')||'{}'))}catch{}
 const QN=()=>S.v.name;
 
@@ -423,7 +426,7 @@ function flightStep(now){
   cam.pos=lerpV(f.p0,f.p1,e);cam.tgt=lerpV(f.t0,f.t1,Math.min(1,e*1.3));
   const w=t>.25&&t<.68?Math.sin((t-.25)/.43*Math.PI):0; // фаза варпа
   cam.fov=45+27*w*Math.min(1,f.warp);
-  if(t>=1){flight=null;cam.fov=45;if(f.dive)burst=performance.now();f.onArrive&&f.onArrive()}
+  if(t>=1){flight=null;cam.fov=45;if(S.mode==='manual')syncLook();if(f.dive)burst=performance.now();f.onArrive&&f.onArrive()}
   return w;
 }
 let burst=0;
@@ -519,7 +522,7 @@ function frame(now){
     (S.galaxy==='salehost'?QUASAR.subs:[]).forEach((m,i)=>{const q=P(quasarMoonPos(i,tm));if(q){cx.fillStyle=progCol(m.kind);cx.beginPath();cx.arc(q.x,q.y,Math.max(2,q.s*1.2),0,6.283);cx.fill();hits.push({x:q.x,y:q.y,r:12,kind:'moon',ref:{t:null,m}})}});
     hits.push({x:p.x,y:p.y,r:Math.max(24,R*2),kind:'quasar'});
     const far=S.galaxy!=='salehost';labels.push({x:p.x,y:p.y+R*2+8,html:far?`Координатор ${S.galaxy} <span class="k">· чат идёт туда</span>`:`${QN()} · Координатор <span class="k">· работает</span>`,cls:'big',act:()=>selectQuasar(far?'here':true)})}}
-  drawShip(now,w);
+  drawShip(now,w);drawAim(now);
   renderLabels(labels);
   requestAnimationFrame(frame);
 }
@@ -549,29 +552,65 @@ function renderLabels(ls){
 $('labels').addEventListener('click',e=>{const el=e.target.closest('.lb');if(!el)return;const l=$('labels')._ls[+el.dataset.i];l&&l.act&&l.act()});
 
 /* ───────── ручной полёт ───────── */
+const look={yaw:0,pitch:0,vel:V(0,0,0),cruise:80,locked:false,unlockT:0,hold:null,mx:0,my:0};
+const fwdOf=()=>V(-Math.sin(look.yaw)*Math.cos(look.pitch),Math.sin(look.pitch),-Math.cos(look.yaw)*Math.cos(look.pitch));
+function syncLook(){const d=norm(sub(cam.tgt,cam.pos));look.yaw=Math.atan2(-d.x,-d.z);look.pitch=Math.asin(Math.max(-1,Math.min(1,d.y)));look.vel=V(0,0,0)}
 function manualStep(dt){
   if(S.mode!=='manual'||flight)return;
-  const turn=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
-  const thrust=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
-  const max=keys.shift?160:70;
-  cam.speed+=thrust*120*dt;cam.speed*=keys[' ']?.85:.985;cam.speed=Math.max(-30,Math.min(max,cam.speed));
-  cam.yaw+=turn*1.4*dt+(mouseSteer*dt);cam.bank=lerp(cam.bank,-turn*.5-mouseSteer*.3,.08);
-  const f=V(-Math.sin(cam.yaw),0,-Math.cos(cam.yaw));
-  cam.pos=add(cam.pos,mul(f,cam.speed*dt));cam.pos.y=lerp(cam.pos.y,70,.01); // автогоризонт
+  // мгновенный отклик: целевая скорость из клавиш, лёгкая инерция только для плавности (τ ≈ 0.1 с)
+  const f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  const st=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  const vertShift=S.v.vert==='shift';
+  const u=(keys[' ']?1:0)-((vertShift?keys.shift:keys.c)?1:0);
+  const boost=!vertShift&&keys.shift?2.2:1;
+  const fw=fwdOf(),rt=V(Math.cos(look.yaw),0,-Math.sin(look.yaw));
+  const tv=mul(add(add(mul(fw,f),mul(rt,st)),V(0,u,0)),look.cruise*boost);
+  const k=1-Math.exp(-dt*10);
+  look.vel=add(look.vel,mul(sub(tv,look.vel),k));
+  cam.pos=add(cam.pos,mul(look.vel,dt));
+  cam.speed=len(look.vel);cam.bank=lerp(cam.bank,-st*.45-look.mx*.004,.2);look.mx*=.6;
   const r=Math.hypot(cam.pos.x,cam.pos.z);
-  $('edge').hidden=r<R_BOUND;
-  if(r>R_BOUND){const back=norm(V(-cam.pos.x,0,-cam.pos.z));cam.pos=add(cam.pos,mul(back,(r-R_BOUND)*.08));cam.speed*=.9;cam.yaw=lerp(cam.yaw,Math.atan2(-back.x,-back.z),.03)}
-  cam.tgt=add(cam.pos,add(mul(f,100),V(0,-18,0)));
-  $('spd')&&($('spd').textContent=Math.round(cam.speed));
+  $('edge').hidden=r<R_BOUND&&Math.abs(cam.pos.y)<280;
+  if(r>R_BOUND){const back=norm(V(-cam.pos.x,0,-cam.pos.z));cam.pos=add(cam.pos,mul(back,(r-R_BOUND)*.15));const out=dot(look.vel,back);if(out<0)look.vel=sub(look.vel,mul(back,out))}
+  cam.pos.y=Math.max(-280,Math.min(280,cam.pos.y));
+  cam.tgt=add(cam.pos,mul(fw,100));
+  $('spd')&&($('spd').textContent=`${Math.round(cam.speed)} / круиз ${look.cruise}${boost>1?' · форсаж':''}`);
 }
-let mouseSteer=0,lmb=false;
-cv.addEventListener('mousedown',e=>{if(S.mode==='manual'){lmb=true}});
-addEventListener('mouseup',()=>{lmb=false;mouseSteer=0});
-cv.addEventListener('mousemove',e=>{if(lmb&&S.mode==='manual')mouseSteer=-(e.clientX-W/2)/W*2.4;hover(e)});
-cv.addEventListener('wheel',e=>{if(S.mode==='manual'){cam.speed=Math.max(-30,Math.min(160,cam.speed-e.deltaY*.08));e.preventDefault()}},{passive:false});
+cv.addEventListener('mousemove',e=>{
+  if(S.mode==='manual'&&look.locked){const sens=.0022*(+S.v.sens||1),inv=S.v.inv==='1'?-1:1;
+    look.yaw-=e.movementX*sens;look.pitch=Math.max(-1.35,Math.min(1.35,look.pitch-e.movementY*sens*inv));look.mx+=e.movementX;
+    if(!flight)cam.tgt=add(cam.pos,mul(fwdOf(),100));return}
+  hover(e)});
+cv.addEventListener('wheel',e=>{if(S.mode==='manual'){look.cruise=Math.max(20,Math.min(240,Math.round(look.cruise-e.deltaY*.1)));e.preventDefault();manualStep(0)}},{passive:false});
+document.addEventListener('pointerlockchange',()=>{look.locked=document.pointerLockElement===cv;if(!look.locked)look.unlockT=performance.now();hint()});
+const aimPoint=e=>look.locked?[W/2,H/2]:[e.clientX,e.clientY];
+function aimTarget(){if(S.mode!=='manual')return null;return pick(look.locked?W/2:lastMouse[0],look.locked?H/2:lastMouse[1])}
+let lastMouse=[0,0];addEventListener('mousemove',e=>{lastMouse=[e.clientX,e.clientY]});
+cv.addEventListener('mousedown',e=>{if(S.mode!=='manual'||e.button!==0)return;const[x,y]=aimPoint(e);const h=pick(x,y);
+  if(!h){if(!look.locked)try{cv.requestPointerLock()}catch{}return}
+  look.hold={h,t0:performance.now(),done:false}});
+addEventListener('mouseup',()=>{if(look.hold&&!look.hold.done)doDive(look.hold.h);look.hold=null});
+// нырок: клик или удержание (кольцо заполняется за 0.35 с)
+function doDive(h){if(!h)return;if(look.hold)look.hold.done=true;
+  if(h.kind==='nebula'){if(!(S.level==='nebula'&&S.nebula===h.ref.id))dive(h.ref)}
+  else if(h.kind==='planet')selectTask(h.ref,true);
+  else if(h.kind==='moon')selectMoon(h.ref.t,h.ref.m,true);
+  else if(h.kind==='quasar')selectQuasar(S.galaxy!=='salehost'?'here':true);
+  else if(h.kind==='galaxy')selectGalaxy(h.ref)}
+const KIND={nebula:'нырнуть в туманность',planet:'к планете',moon:'к спутнику',quasar:'к Квазару',galaxy:'лететь в галактику'};
+function drawAim(now){
+  if(S.mode!=='manual')return;const th=THEMES[S.theme];const h=aimTarget();
+  if(look.hold&&!look.hold.done&&now-look.hold.t0>350)doDive(look.hold.h);
+  const x=look.locked?W/2:lastMouse[0],y=look.locked?H/2:lastMouse[1];
+  if(look.locked){cx.strokeStyle=rgba(h?th.accent:th.fg,h?.95:.6);cx.lineWidth=1.5;cx.beginPath();for(const[a,b,c,d]of[[-14,0,-5,0],[5,0,14,0],[0,-14,0,-5],[0,5,0,14]]){cx.moveTo(x+a,y+b);cx.lineTo(x+c,y+d)}cx.stroke()}
+  if(h){cx.strokeStyle=rgba(th.accent,.9);cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.arc(h.x,h.y,Math.min(80,h.r*.8)+4,0,6.283);cx.stroke();cx.setLineDash([]);
+    if(look.hold&&!look.hold.done){const k=Math.min(1,(now-look.hold.t0)/350);cx.strokeStyle=th.accent;cx.lineWidth=3;cx.beginPath();cx.arc(h.x,h.y,Math.min(80,h.r*.8)+9,-Math.PI/2,-Math.PI/2+k*6.283);cx.stroke()}
+    const name=h.kind==='nebula'?h.ref.id:h.kind==='planet'?h.ref.tag:h.kind==='moon'?h.ref.m.role:h.kind==='galaxy'?h.ref.label:QN();
+    cx.font='12px '+getComputedStyle(document.body).fontFamily;cx.fillStyle=th.accent;cx.textAlign='center';cx.fillText(`◎ ${name} — клик: ${KIND[h.kind]}`,x,y+34);cx.textAlign='start'}
+}
 function pick(x,y){let best=null;for(const h of hits){const d=Math.hypot(h.x-x,h.y-y);if(d<h.r&&(!best||d/h.r<best.d))best={...h,d:d/h.r}}return best}
 function hover(e){const h=pick(e.clientX,e.clientY);cv.style.cursor=h?'pointer':S.mode==='manual'?'crosshair':'default'}
-cv.addEventListener('click',e=>{const h=pick(e.clientX,e.clientY);if(!h){return}
+cv.addEventListener('click',e=>{if(S.mode==='manual')return;const h=pick(e.clientX,e.clientY);if(!h){return}
   const fly=S.mode==='auto';
   if(h.kind==='nebula'){if(S.level==='nebula'&&S.nebula===h.ref.id)return;dive(h.ref)}
   else if(h.kind==='planet')selectTask(h.ref,fly);
@@ -707,7 +746,16 @@ function hint(){
   h.style.bottom=S.sel?'56px':'56px';
   h.innerHTML=`<button class="x" title="скрыть">✕</button>`+(S.mode==='auto'?`<h5>Автопилот — корабль летит сам</h5>
    <div class="keys"><span>клик</span><span>по туманности — нырнуть внутрь, по планете — к задаче</span><span><kbd>Ctrl</kbd><kbd>K</kbd></span><span>найти что угодно и долететь</span><span><kbd>Esc</kbd></span><span>назад · <kbd>H</kbd> домой</span><span><kbd>P</kbd></span><span>ручной полёт</span></div>`
-   :`<h5>Ручной полёт · скорость <span id="spd">0</span></h5><div class="keys"><span><kbd>W</kbd><kbd>S</kbd></span><span>тяга вперёд / назад</span><span><kbd>A</kbd><kbd>D</kbd></span><span>поворот (стрелки — то же)</span><span>ЛКМ</span><span>зажми и веди — курс</span><span>колесо</span><span>скорость · <kbd>Shift</kbd> быстрее · <kbd>Space</kbd> стоп</span><span>клик</span><span>выбрать без перелёта</span><span><kbd>P</kbd></span><span>обратно на автопилот</span></div><div class="dim" style="margin-top:6px">Горизонт выравнивается сам; за край Галактики не улетишь.</div>`);
+   :`<h5>Ручной полёт · <span id="spd">0</span></h5><div class="keys">
+   <span><kbd>W</kbd><kbd>S</kbd></span><span>вперёд / назад</span>
+   <span><kbd>A</kbd><kbd>D</kbd></span><span>влево / вправо (стрейф)</span>
+   ${S.v.vert==='shift'?`<span><kbd>Space</kbd><kbd>Shift</kbd></span><span>вверх / вниз</span>`:`<span><kbd>Space</kbd><kbd>C</kbd></span><span>вверх / вниз · <kbd>Shift</kbd> форсаж</span>`}
+   <span>мышь</span><span>${look.locked?'обзор и курс — мышь захвачена':'клик по пустому месту — захватить мышь'}</span>
+   <span><kbd>Esc</kbd></span><span>${look.locked?'отпустить мышь':'назад'}</span>
+   <span>прицел</span><span>наведи на туманность или планету и кликни (или зажми) — нырок</span>
+   <span>колесо</span><span>круизная скорость</span>
+   <span><kbd>P</kbd></span><span>обратно на автопилот</span></div>
+   <div class="dim" style="margin-top:6px">Чувствительность мыши и инверсия — в настройках. За край Галактики не улетишь.</div>`);
   h.style.display='';if(S.sel&&S.v.chat==='left')h.hidden=true;
   h.querySelector('.x').onclick=()=>{S.hintOff=true;hint()};
   if(S.sel)h.hidden=true; // в кабине место занимает навигатор/чат
@@ -805,7 +853,8 @@ addEventListener('keydown',e=>{
   if(inField){if(e.key==='Escape')document.activeElement.blur();return}
   const k=swap(e.key.toLowerCase())&&/[а-я]/.test(e.key.toLowerCase())?swap(e.key.toLowerCase()):e.key.toLowerCase();
   keys[k]=true;if(e.shiftKey)keys.shift=true;
-  if(S.mode==='manual'&&['w','a','s','d',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();return}
+  if(S.mode==='manual'&&['w','a','s','d','c',' ','shift','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();return}
+  if(k==='escape'&&(look.locked||performance.now()-look.unlockT<250))return; // Esc сначала отпускает мышь
   if(k==='p')setMode(S.mode==='auto'?'manual':'auto');
   else if(k==='escape'){closePop();if($('todo').classList.contains('open'))toggleTodo(false);else back()}
   else if(k==='h')home();
@@ -817,8 +866,7 @@ addEventListener('keydown',e=>{
   else if(k==='b')selectQuasar(S.galaxy!=='salehost'?'here':true);
 });
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;keys[swap(k)]=false;if(e.key==='Shift')keys.shift=false});
-function setMode(m){S.mode=m;if(m==='manual'){flight=null;cam.yaw=Math.atan2(cam.pos.x-cam.tgt.x,cam.pos.z-cam.tgt.z);cam.speed=0;S.hintOff=false}else{$('edge').hidden=true}ui()}
-// yaw: вперёд = (−sin yaw, 0, −cos yaw) — согласовано с manualStep
+function setMode(m){S.mode=m;if(m==='manual'){flight=null;syncLook();S.hintOff=false;const r=Math.hypot(cam.pos.x,cam.pos.z);if(r>R_BOUND-30){const k=(R_BOUND-60)/r;flyTo(V(cam.pos.x*k,Math.min(cam.pos.y,140),cam.pos.z*k),cam.tgt,{warp:.4})}}else{$('edge').hidden=true;cam.speed=0;cam.bank=0;if(document.pointerLockElement)document.exitPointerLock()}ui()}
 $('mode').onclick=e=>{const b=e.target.closest('button');b&&setMode(b.dataset.mode)};
 $('wait').onclick=()=>selectQuasar(S.galaxy!=='salehost'?'here':true);
 
@@ -831,11 +879,12 @@ function applyTheme(){const t=THEMES[S.theme],r=document.documentElement.style;
   for(const[k,v]of Object.entries(m))r.setProperty('--c-'+k,t[v]);document.documentElement.dataset.mode=t.mode}
 $('theme').innerHTML=Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.label} · ${t.mode==='light'?'светлая':'тёмная'}</option>`).join('');
 $('theme').value=S.theme;$('simple').value=S.simple?'1':'0';
-for(const k of['chat','ship','hint','name','kan'])$('v'+k).value=S.v[k];
+for(const k of['chat','ship','hint','name','kan','vert','sens','inv'])$('v'+k).value=S.v[k];$('sensv').textContent='×'+S.v.sens;
+$('vsens').addEventListener('input',e=>{S.v.sens=e.target.value;$('sensv').textContent='×'+S.v.sens});
 $('tw').addEventListener('change',e=>{const id=e.target.id;
   if(id==='theme'){S.theme=e.target.value;LSset('theme',S.theme);applyTheme()}
   else if(id==='simple'){S.simple=e.target.value==='1';LSset('simple',S.simple?'1':'0')}
-  else{S.v[id.slice(1)]=e.target.value;LSset('v',JSON.stringify(S.v));if(id==='vhint'&&e.target.value==='coach')coach(0)}
+  else{S.v[id.slice(1)]=e.target.value;$('sensv').textContent='×'+S.v.sens;LSset('v',JSON.stringify(S.v));if(id==='vhint'&&e.target.value==='coach')coach(0)}
   ui()});
 $('twmin').onclick=()=>{$('tw').classList.toggle('min');LSset('twopen',$('tw').classList.contains('min')?'0':'1')};
 const SCREENS=[
