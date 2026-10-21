@@ -372,13 +372,17 @@ fn is_index_name(name: &str) -> bool {
     name.eq_ignore_ascii_case(INDEX) || name.eq_ignore_ascii_case("README.md")
 }
 
-fn mtime_ms(path: &Path) -> u64 {
+fn mtime_ns(path: &Path) -> u64 {
     std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
+        .map(|d| d.as_nanos() as u64)
         .unwrap_or(0)
+}
+
+fn mtime_ms(path: &Path) -> u64 {
+    mtime_ns(path) / 1_000_000
 }
 
 fn read_limited(path: &Path) -> Option<String> {
@@ -389,21 +393,54 @@ fn read_limited(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
+type EntryCache = Mutex<HashMap<PathBuf, (u64, u64, Entry)>>;
+
+/// The entries read from disk, by file: a file is read and parsed again only when its time or size changed (the
+/// refresh loop looks at every memory folder at every poke).
+fn entry_cache() -> &'static EntryCache {
+    static C: std::sync::OnceLock<EntryCache> = std::sync::OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 /// Every `*.md` entry of a folder (not the index), by id. Folders that do not exist give nothing.
 pub fn read_dir_entries(dir: &Path) -> Vec<Entry> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut out = Vec::new();
+    let mut seen = Vec::new();
     for item in rd.flatten() {
         let path = item.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
         let Some(stem) = name.strip_suffix(".md") else { continue };
-        if is_index_name(name) || stem.is_empty() || !path.is_file() {
+        if is_index_name(name) || stem.is_empty() {
             continue;
         }
-        let Some(text) = read_limited(&path) else { continue };
-        let mut e = parse_entry(stem, &text);
-        e.at = mtime_ms(&path);
-        out.push(e);
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        let stamp = (mtime_ns(&path), meta.len());
+        seen.push(path.clone());
+        let cached = entry_cache()
+            .lock()
+            .ok()
+            .and_then(|c| c.get(&path).filter(|(m, l, _)| (*m, *l) == stamp).map(|(_, _, e)| e.clone()));
+        let entry = match cached {
+            Some(e) => e,
+            None => {
+                let Some(text) = read_limited(&path) else { continue };
+                let mut e = parse_entry(stem, &text);
+                e.at = stamp.0 / 1_000_000;
+                if let Ok(mut c) = entry_cache().lock() {
+                    c.insert(path.clone(), (stamp.0, stamp.1, e.clone()));
+                }
+                e
+            }
+        };
+        out.push(entry);
+    }
+    // files that are gone from this folder leave the cache
+    if let Ok(mut c) = entry_cache().lock() {
+        c.retain(|p, _| p.parent() != Some(dir) || seen.contains(p));
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
@@ -784,14 +821,7 @@ pub fn closing_docs(cfg: &AppConfig, host: &str, tasks: &[crate::board::Task]) -
         let Some(dir) = crate::taskmeta::task_dir(&cfg.data_dir, &t.repo, t.n) else { continue };
         let path = dir.join("closing.md");
         let Ok(meta) = std::fs::metadata(&path) else { continue };
-        let stamp = (
-            meta.modified()
-                .ok()
-                .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0),
-            meta.len(),
-        );
+        let stamp = (mtime_ns(&path), meta.len());
         live.push(path.clone());
         let cached = closing_cache()
             .lock()
@@ -823,7 +853,7 @@ pub fn closing_docs(cfg: &AppConfig, host: &str, tasks: &[crate::board::Task]) -
             title: format!("{} {}", t.tag, t.title),
             text,
             status: t.status.key().to_string(),
-            at: stamp.0,
+            at: stamp.0 / 1_000_000,
         });
     }
     if let Ok(mut c) = closing_cache().lock() {
@@ -1128,6 +1158,21 @@ mod tests {
         assert!(!std::fs::read_to_string(st.dir.join(INDEX)).unwrap().contains("(deshevaya-model.md)"));
         assert!(st.delete("../x").is_err());
         assert!(st.save(Entry { id: "../x".into(), ..Entry::default() }).is_err());
+    }
+
+    #[test]
+    fn listed_files_are_read_again_when_they_change_even_to_the_same_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.md");
+        std::fs::write(&file, "---\ntitle: Раз\n---\n\nпервый вариант\n").unwrap();
+        assert_eq!(read_dir_entries(dir.path())[0].body, "первый вариант");
+        assert_eq!(read_dir_entries(dir.path())[0].body, "первый вариант", "the second look comes from the cache");
+        std::fs::write(&file, "---\ntitle: Раз\n---\n\nвторой вариант\n").unwrap();
+        assert_eq!(read_dir_entries(dir.path())[0].body, "второй вариант", "same length, new time: read again");
+        std::fs::remove_file(&file).unwrap();
+        assert!(read_dir_entries(dir.path()).is_empty(), "a deleted file leaves the list");
+        std::fs::write(&file, "новый\n").unwrap();
+        assert_eq!(read_dir_entries(dir.path())[0].body, "новый");
     }
 
     #[test]

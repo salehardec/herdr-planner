@@ -125,7 +125,7 @@ export const setSuggest = async (suggest: boolean): Promise<void> => {
 
 export const resolveSuggestion = async (
   task: string, action: 'accept' | 'dismiss', lines: { kind: string; text: string }[] = [],
-): Promise<{ saved: MemEntry[] }> => post<{ saved: MemEntry[] }>('/api/memory/suggestion', { task, action, lines });
+): Promise<{ saved: MemEntry[] }> => post<{ saved: MemEntry[] }>('/api/memory/suggestion', action === 'accept' ? { task, action, lines } : { task, action });
 
 /** An entry to show: the search found it. The panel opens it and scrolls to it. */
 export const memFocus = signal<{ galaxy: string; repo: string; id: string } | null>(null);

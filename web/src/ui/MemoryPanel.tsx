@@ -128,7 +128,7 @@ export function SuggestionCard(props: { s: MemSuggestion; compact?: boolean }): 
         </div>
       ))}
       <div class="row">
-        <button class="btn sm primary" type="button" data-act="mem-sug-accept" disabled={busy} onClick={() => void act('accept')}>{t('mem.suggestKeep')}</button>
+        <button class="btn sm primary" type="button" data-act="mem-sug-accept" disabled={busy || !lines.some((l) => l.text.trim())} onClick={() => void act('accept')}>{t('mem.suggestKeep')}</button>
         <button class="btn sm" type="button" data-act="mem-sug-dismiss" disabled={busy} onClick={() => void act('dismiss')}>{t('mem.suggestNo')}</button>
       </div>
       {!props.compact && <div class="hint">{t('mem.suggestNote')}</div>}
@@ -278,7 +278,7 @@ export function MemoryPanel(props: { galaxy: string; repo: string }): JSX.Elemen
       {!repo && data?.settings && (
         <div class="mm-set">
           <button class={`tog ${data.settings.suggest ? 'on' : ''}`} type="button" id="mem-suggest-toggle" aria-pressed={data.settings.suggest}
-            onClick={() => void setSuggest(!data.settings!.suggest)}>{data.settings.suggest ? t('mem.suggestOn') : t('mem.suggestOff')}</button>
+            onClick={() => { void setSuggest(!data.settings!.suggest).catch((e) => toast(failWords(e), { icon: 'failed' })); }}>{data.settings.suggest ? t('mem.suggestOn') : t('mem.suggestOff')}</button>
           <span class="hint">{t('mem.suggestSetting')}</span>
         </div>
       )}

@@ -248,6 +248,7 @@ impl App {
             eprintln!("herdr-planner: database: {e}; working in memory");
             Db::memory().expect("in-memory database")
         });
+        db.suggest_recover();
         match db.import_legacy(&cfg.state_dir) {
             Ok(done) if !done.is_empty() => {
                 eprintln!("herdr-planner: imported {} into the database", done.join(", "))

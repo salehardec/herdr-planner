@@ -1503,6 +1503,12 @@ section('memory suggestions', async () => {
   // dismiss, from the task's own panel
   await post('/api/action', { action: 'approve', id: 'delta/1', confirm: true });
   check('another done task is proposed too', await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => s.memory_suggestions.some((m) => m.task === "delta/1"))', 15000));
+  // an accept that cannot work changes nothing: no lines at all, or one line too long among good ones
+  const none = await post('/api/memory/suggestion', { task: 'delta/1', action: 'accept', lines: [{ kind: 'decision', text: '   ' }] });
+  check('keeping zero lines is refused, not turned into the model\'s own', none?.[0] === 422 && !existsSync(join(fixture, 'projects', 'herdr', 'delta', 'docs', 'memory')), JSON.stringify(none));
+  const mixed = await post('/api/memory/suggestion', { task: 'delta/1', action: 'accept', lines: [{ kind: 'decision', text: 'Хорошая строка для памяти.' }, { kind: 'pitfall', text: 'я'.repeat(9000) }] });
+  check('a line that cannot be saved stops the whole accept: nothing is written', mixed?.[0] === 422 && !existsSync(join(fixture, 'projects', 'herdr', 'delta', 'docs', 'memory')), JSON.stringify(mixed).slice(0, 200));
+  check('and the suggestion still waits', await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => s.memory_suggestions.some((m) => m.task === "delta/1"))', 4000));
   await go('delta/1');
   check('the task\'s own panel carries the suggestion beside its closing note', await waitFor('!!document.querySelector(\'#closing .mm-sug[data-sug="delta/1"]\')', 8000));
   await click('#closing [data-act="mem-sug-dismiss"]');

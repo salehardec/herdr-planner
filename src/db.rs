@@ -540,6 +540,27 @@ impl Db {
         })
     }
 
+    /// Takes a waiting suggestion for saving: true for the one caller that finds it `pending` (a second, concurrent
+    /// accept finds `saving` and gets false).
+    pub fn suggest_take(&self, task: &str) -> bool {
+        self.with("suggest_take", |c| {
+            Ok(c.execute(
+                "UPDATE memory_suggest SET state = 'saving' WHERE task = ?1 AND state = 'pending'",
+                [task],
+            )? > 0)
+        })
+    }
+
+    /// After a restart: a suggestion that was being made is dropped (it can be made again), one that was being saved
+    /// waits again.
+    pub fn suggest_recover(&self) {
+        self.with("suggest_recover", |c| {
+            c.execute("DELETE FROM memory_suggest WHERE state = 'working'", [])?;
+            c.execute("UPDATE memory_suggest SET state = 'pending' WHERE state = 'saving'", [])?;
+            Ok(())
+        })
+    }
+
     pub fn suggest_set_state(&self, task: &str, state: &str) -> bool {
         self.with("suggest_set_state", |c| {
             Ok(c.execute(
@@ -1347,6 +1368,16 @@ mod tests {
         assert_eq!(waiting.len(), 1);
         assert_eq!((waiting[0].task.as_str(), waiting[0].repo.as_str(), waiting[0].tag.as_str()), ("a/1", "a", "A-1"));
         assert!(waiting[0].lines.contains("decision"));
+        assert!(db.suggest_take("a/1"), "the first accept takes it");
+        assert!(!db.suggest_take("a/1"), "a second, concurrent one does not");
+        assert!(db.suggest_pending().is_empty(), "a suggestion being saved is not offered again");
+        db.suggest_set_state("a/1", "pending");
+        assert_eq!(db.suggest_pending().len(), 1, "a failed save puts it back");
+        assert!(db.suggest_claim("c/3", "c", "C-3", 40));
+        assert!(db.suggest_take("a/1"));
+        db.suggest_recover();
+        assert!(db.suggest_get("c/3").is_none(), "after a restart one that was being made is made again later");
+        assert_eq!(db.suggest_get("a/1").unwrap().state, "pending", "one that was being saved waits again");
         assert!(db.suggest_set_state("a/1", "done"));
         assert!(db.suggest_pending().is_empty());
         assert_eq!(db.suggest_get("a/1").unwrap().state, "done");

@@ -56,7 +56,7 @@ function Turn(props: { turn: TurnData; hit: boolean; onReuse: (q: string) => voi
             <span class="who">{t('quasar.short')}</span>
             <RichText class={`txt ${long && !open ? 'clamp' : ''}`} text={tn.a} />
             <button class="btn sm mm-tomem" type="button" data-act="to-memory" data-who="a" title={t('mem.toMemoryTip')}
-              onClick={() => openRemember({ text: tn.a.slice(0, 1500), source: 'chat' })}><Gl n="memory" />{t('mem.toMemory')}</button>
+              onClick={() => openRemember({ text: tn.a, source: 'chat' })}><Gl n="memory" />{t('mem.toMemory')}</button>
           </div>
           {long && (
             <button class="more" type="button" data-chat="turn" onClick={() => {

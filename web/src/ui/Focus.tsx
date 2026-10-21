@@ -157,7 +157,7 @@ function TaskFocus(props: { task: Task }): JSX.Element {
             {t('focus.closing')}
             {cl?.text && home && (
               <button class="btn sm mm-tomem always" type="button" data-act="to-memory" title={t('mem.toMemoryTip')}
-                onClick={() => openRemember({ text: cl.text.slice(0, 1500), source: `task ${task.id}`, repo: task.repo })}>
+                onClick={() => openRemember({ text: cl.text, source: `task ${task.id}`, repo: task.repo })}>
                 <Gl n="memory" />{t('mem.toMemory')}
               </button>
             )}

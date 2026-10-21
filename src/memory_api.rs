@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const FAR_WAIT: Duration = Duration::from_secs(25);
@@ -353,6 +354,13 @@ pub async fn ensure_instructions(app: &Shared) {
 /// `ensure_instructions`, and the tables of contents that an agent's hand-written files left behind.
 pub async fn ensure_connected(app: &Shared) {
     ensure_instructions(app).await;
+    // The tables of contents are looked at every 20 s at most: the refresh loop runs at every poke of the board.
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = now_ms();
+    if now.saturating_sub(LAST.load(Ordering::Relaxed)) < 20_000 {
+        return;
+    }
+    LAST.store(now, Ordering::Relaxed);
     let cfg = app.cfg.clone();
     let _ = tokio::task::spawn_blocking(move || {
         // the Galaxy's own index: an agent that added a file by hand leaves MEMORY.md behind
@@ -745,7 +753,7 @@ pub async fn memory_commit(State(app): State<Shared>, headers: HeaderMap, Json(b
             let titles: Vec<String> = memory::universe_store(&root, &repo)
                 .list()
                 .into_iter()
-                .filter(|e| dirty.iter().any(|(_, f)| f.ends_with(&format!("{}.md", e.id))))
+                .filter(|e| dirty.iter().any(|(_, f)| *f == format!("{}/{}.md", memory::UNIVERSE_DIR, e.id)))
                 .map(|e| e.title)
                 .collect();
             let message = if titles.is_empty() {
@@ -883,13 +891,23 @@ pub async fn suggest_for(app: &Shared, t: &Task) {
     if !claimed {
         return;
     }
-    let (cfg, repo, n) = (app.cfg.clone(), t.repo.clone(), t.n);
-    let closing = tokio::task::spawn_blocking(move || taskmeta::read_closing(&cfg.data_dir, &repo, n, 8000))
-        .await
-        .ok()
-        .flatten()
-        .map(|c| c.text)
-        .unwrap_or_default();
+    // The board may write the closing note a moment after the task is done: look three times.
+    let mut closing = String::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+        }
+        let (cfg, repo, n) = (app.cfg.clone(), t.repo.clone(), t.n);
+        closing = tokio::task::spawn_blocking(move || taskmeta::read_closing(&cfg.data_dir, &repo, n, 8000))
+            .await
+            .ok()
+            .flatten()
+            .map(|c| c.text)
+            .unwrap_or_default();
+        if !closing.trim().is_empty() {
+            break;
+        }
+    }
     if closing.trim().is_empty() {
         app.db.suggest_finish(&t.id, "none", "[]");
         return;
@@ -918,9 +936,32 @@ pub struct ResolveBody {
     task: String,
     /// `accept` or `dismiss`.
     action: String,
-    /// The lines as the human left them (edited, some removed). Empty: the suggested ones.
+    /// The lines as the human left them (edited, some removed); none sent: the suggested ones. Sent and all blank:
+    /// nothing to keep.
     #[serde(default)]
-    lines: Vec<Line>,
+    lines: Option<Vec<Line>>,
+}
+
+/// Writes the lines into the universe's memory, all or none: every line is checked before the first is written.
+async fn keep_lines(app: &Shared, repo: &str, task: &str, lines: Vec<Line>) -> Result<Vec<Entry>, Fail> {
+    let (cfg, repo, task) = (app.cfg.clone(), repo.to_string(), task.to_string());
+    let saved = tokio::task::spawn_blocking(move || -> Result<Vec<Entry>, Fail> {
+        let root = memory::repo_root(&cfg, &repo).ok_or_else(|| Fail::new(404, "у этой вселенной нет папки на этой машине"))?;
+        let st = memory::universe_store(&root, &repo);
+        let now = now_ms();
+        let entries = lines
+            .iter()
+            .map(|l| {
+                let e = Entry { kind: l.kind.clone(), body: l.text.clone(), source: format!("task {task}"), ..Entry::default() };
+                memory::complete(e, "decision", now).map_err(|er| Fail::new(422, er))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        entries.into_iter().map(|e| st.save(e).map_err(|er| Fail::new(500, er))).collect()
+    })
+    .await
+    .map_err(|e| Fail::new(500, e.to_string()))??;
+    app::index_snapshot(app).await;
+    Ok(saved)
 }
 
 /// `POST /api/memory/suggestion`: keeps the suggested lines in the universe's memory, or drops them.
@@ -941,32 +982,31 @@ pub async fn memory_suggestion(State(app): State<Shared>, headers: HeaderMap, Js
                 Ok(json!({"ok": true, "saved": []}))
             }
             "accept" => {
-                let lines: Vec<Line> = if body.lines.is_empty() {
-                    serde_json::from_str(&row.lines).unwrap_or_default()
-                } else {
-                    body.lines.clone()
-                };
-                let mut saved = Vec::new();
-                for l in lines.iter().filter(|l| !l.text.trim().is_empty()) {
-                    let r = save_entry(
-                        &app,
-                        SaveBody {
-                            galaxy: String::new(),
-                            repo: row.repo.clone(),
-                            id: String::new(),
-                            title: String::new(),
-                            description: String::new(),
-                            kind: l.kind.clone(),
-                            body: l.text.clone(),
-                            source: format!("task {}", row.task),
-                        },
-                    )
-                    .await?;
-                    saved.push(r["entry"].clone());
+                let lines: Vec<Line> = body
+                    .lines
+                    .clone()
+                    .unwrap_or_else(|| serde_json::from_str(&row.lines).unwrap_or_default())
+                    .into_iter()
+                    .filter(|l| !l.text.trim().is_empty())
+                    .collect();
+                if lines.is_empty() {
+                    return Err(Fail::new(422, "нет строк для записи: «Не нужно» отклонит предложение"));
                 }
-                app.db.suggest_set_state(&row.task, "done");
-                sync_snapshot(&app).await;
-                Ok(json!({"ok": true, "saved": saved}))
+                // One accept at a time: a second, concurrent one finds the suggestion taken.
+                if !app.db.suggest_take(&row.task) {
+                    return Err(Fail::new(409, "это предложение уже обрабатывается"));
+                }
+                match keep_lines(&app, &row.repo, &row.task, lines).await {
+                    Ok(saved) => {
+                        app.db.suggest_set_state(&row.task, "done");
+                        sync_snapshot(&app).await;
+                        Ok(json!({"ok": true, "saved": saved.iter().map(entry_json).collect::<Vec<_>>()}))
+                    }
+                    Err(f) => {
+                        app.db.suggest_set_state(&row.task, "pending");
+                        Err(f)
+                    }
+                }
             }
             _ => Err(Fail::new(400, "accept или dismiss")),
         }
