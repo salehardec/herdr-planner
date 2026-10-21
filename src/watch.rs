@@ -20,6 +20,11 @@ pub enum Kind {
     Chat,
     Limits,
     Theme,
+    /// A memory entry (the Galaxy's folder, or a universe's `docs/memory`).
+    Memory,
+    /// An instruction file of a Coordinator (`coordinator/<name>/chat/AGENTS.md`…): the board rewrites its part at every
+    /// start, and the planner puts its memory block back at once.
+    Instructions,
 }
 
 /// What a changed path means, or nothing (noise such as logs and locks).
@@ -31,6 +36,15 @@ pub fn classify(path: &Path, chat_dir: &Path, theme_dir: &Path) -> Option<Kind> 
     if path.starts_with(theme_dir) {
         return Some(Kind::Theme);
     }
+    if is_memory_file(path) {
+        return Some(Kind::Memory);
+    }
+    if matches!(name, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md")
+        && path.to_string_lossy().contains("/coordinator/")
+        && path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("chat")
+    {
+        return Some(Kind::Instructions);
+    }
     if matches!(name, "task.json" | "closing.md" | "state.json" | "repos.json" | "repo-keys.json" | "board.json") {
         return Some(Kind::Board);
     }
@@ -38,6 +52,17 @@ pub fn classify(path: &Path, chat_dir: &Path, theme_dir: &Path) -> Option<Kind> 
         return Some(Kind::Limits);
     }
     None
+}
+
+/// `…/memory/galaxy/x.md` or `…/docs/memory/x.md`.
+fn is_memory_file(path: &Path) -> bool {
+    if path.extension().and_then(|e| e.to_str()) != Some("md") {
+        return false;
+    }
+    let dir = |p: Option<&Path>| p.and_then(|p| p.file_name()).and_then(|n| n.to_str()).map(String::from);
+    let parent = path.parent();
+    let (a, b) = (dir(parent), dir(parent.and_then(Path::parent)));
+    matches!((b.as_deref(), a.as_deref()), (Some("memory"), Some("galaxy")) | (Some("docs"), Some("memory")))
 }
 
 /// Starts the watcher; the returned guard must be kept alive. Folders that do not exist (yet) are skipped.
@@ -52,8 +77,10 @@ pub fn start(app: Shared) -> Option<Guard> {
         let Ok(events) = res else { return };
         let mut board = false;
         let mut chat = false;
+        let mut instructions = false;
         for e in events {
             match classify(&e.path, &chat2, &theme2) {
+                Some(Kind::Instructions) => instructions = true,
                 Some(Kind::Chat) => {
                     chat = true;
                     board = true;
@@ -66,6 +93,10 @@ pub fn start(app: Shared) -> Option<Guard> {
             app2.bus.send("chat", "1".into());
             let app3 = app2.clone();
             handle.spawn(async move { crate::app::index_chat(&app3).await });
+        }
+        if instructions {
+            let app3 = app2.clone();
+            handle.spawn(async move { crate::memory_api::ensure_instructions(&app3).await });
         }
         if board {
             app2.poke.notify_one();
@@ -81,6 +112,15 @@ pub fn start(app: Shared) -> Option<Guard> {
     watch(cfg.data_dir.join("coordinator/default"), RecursiveMode::NonRecursive);
     watch(cfg.data_dir.clone(), RecursiveMode::NonRecursive);
     watch(chat_dir, RecursiveMode::NonRecursive);
+    watch(crate::memory::galaxy_dir(&cfg), RecursiveMode::NonRecursive);
+    for dir in crate::memory::coordinator_dirs(&cfg.data_dir) {
+        watch(dir, RecursiveMode::NonRecursive);
+    }
+    for r in crate::taskmeta::repos(&cfg.data_dir) {
+        if !r.root.is_empty() {
+            watch(std::path::Path::new(&r.root).join(crate::memory::UNIVERSE_DIR), RecursiveMode::NonRecursive);
+        }
+    }
     watch(theme_dir, RecursiveMode::NonRecursive);
     let state = config::state_home().join("omarchy/agents/usage");
     watch(state, RecursiveMode::NonRecursive);
@@ -110,5 +150,13 @@ mod tests {
         assert_eq!(classify(Path::new("/c/chat/notes.txt"), chat, theme), None);
         assert_eq!(classify(Path::new("/t/colors.toml"), chat, theme), Some(Kind::Theme));
         assert_eq!(classify(Path::new("/h/.cache/omarchy/agent-usage/claude-limits.json"), chat, theme), Some(Kind::Limits));
+        assert_eq!(classify(Path::new("/h/.herdr-projects/memory/galaxy/gitlab.md"), chat, theme), Some(Kind::Memory));
+        assert_eq!(classify(Path::new("/p/repo/docs/memory/decision.md"), chat, theme), Some(Kind::Memory));
+        assert_eq!(classify(Path::new("/p/repo/docs/other/decision.md"), chat, theme), None);
+        assert_eq!(classify(Path::new("/p/repo/docs/memory/x.txt"), chat, theme), None);
+        assert_eq!(classify(Path::new("/d/coordinator/default/chat/AGENTS.md"), chat, theme), Some(Kind::Instructions));
+        assert_eq!(classify(Path::new("/d/coordinator/default/chat/CLAUDE.md"), chat, theme), Some(Kind::Instructions));
+        assert_eq!(classify(Path::new("/d/coordinator/default/chat/notes.md"), chat, theme), None);
+        assert_eq!(classify(Path::new("/p/repo/AGENTS.md"), chat, theme), None);
     }
 }

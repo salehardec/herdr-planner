@@ -84,7 +84,7 @@ impl Fail {
     }
 
     /// A far galaxy that did not answer: the reason the planner gives for it (`why_not`), as a 502.
-    fn unreachable(why: Why) -> Self {
+    pub(crate) fn unreachable(why: Why) -> Self {
         let message = std::iter::once(why.line.clone())
             .chain(why.detail.first().cloned())
             .collect::<Vec<_>>()
@@ -102,6 +102,10 @@ impl Fail {
             self.status = StatusCode::UNPROCESSABLE_ENTITY;
         }
         self
+    }
+
+    pub fn message(&self) -> String {
+        self.message.clone()
     }
 
     pub fn into_response(self) -> Response {
@@ -144,7 +148,7 @@ impl Out {
 
 /// Where a station's board runs.
 #[derive(Debug, Clone)]
-enum Place {
+pub(crate) enum Place {
     Home,
     Far(MachineRef),
 }
@@ -444,7 +448,7 @@ fn write_light(cfg: &AppConfig, label: &str, agent: &str) -> Result<(), String> 
 
 /* ───────── running the board ───────── */
 
-async fn galaxy_of(app: &Shared, label: &str) -> Option<Galaxy> {
+pub(crate) async fn galaxy_of(app: &Shared, label: &str) -> Option<Galaxy> {
     app.galaxies
         .lock()
         .await
@@ -453,7 +457,7 @@ async fn galaxy_of(app: &Shared, label: &str) -> Option<Galaxy> {
         .cloned()
 }
 
-async fn place_of(galaxy: &str) -> Result<Place, Fail> {
+pub(crate) async fn place_of(galaxy: &str) -> Result<Place, Fail> {
     if galaxy.is_empty() {
         return Ok(Place::Home);
     }
