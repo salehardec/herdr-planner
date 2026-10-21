@@ -301,6 +301,19 @@ const META = {
 const WORKER_BY_APP = { claude: 'claude/claude-sonnet-5-5', omp: 'omp/deepseek/deepseek-v4-flash', pi: 'pi/default', codex: 'codex/gpt-5-codex' };
 const MODEL_BY_APP = { claude: 'claude-sonnet-5-5', omp: 'deepseek-v4-flash', pi: null, codex: 'gpt-5-codex' };
 const CLOSING = {
+  'alpha/4': [
+    'Итог ALP-4: тёмная тема страницы отчётов готова.',
+    '- Палитра взята из Omarchy, контраст проверен: AA.',
+    '- Все состояния кнопок и таблиц проверены вручную.',
+    '- Тесты: `cargo test ui` — 18 прошли.',
+    '- Осталось на потом: тема письма в отчётах (вне задачи).',
+  ].join('\n') + '\n',
+  'alpha/5': [
+    'Итог ALP-5: кэш агрегатов переписан.',
+    '- Сброс кэша при смене набора данных добавлен.',
+    '- Тест `cache_reset` пока падает: нужен пустой отчёт.',
+    '- Ревью просило добавить тест на пустой отчёт — не успел.',
+  ].join('\n') + '\n',
   'alpha/15': [
     'Summary of ALP-15: the export button now shows progress.',
     '- Added a progress bar to the export dialog (ui/export.rs).',
