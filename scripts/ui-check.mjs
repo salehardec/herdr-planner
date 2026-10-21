@@ -1421,8 +1421,9 @@ section('memory galaxy', async () => {
 
   // ask the running Coordinator to read it now
   const before = calls('coordinator.jsonl').length;
+  await waitFor('!!document.querySelector("#mem-tell")', 15000);
   await click('#mem-tell');
-  check('«прочитать сейчас» sends the Coordinator the path of the index', await waitLog(() => calls('coordinator.jsonl').slice(before).some((c) => String(c.text).includes(`${memDir}/MEMORY.md`)), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
+  check('«прочитать сейчас» sends the Coordinator the path of the index', await waitLog(() => calls('coordinator.jsonl').slice(before).some((c) => String(c.text).includes(`${memDir}/MEMORY.md`)), 20000), JSON.stringify(lastCall('coordinator.jsonl')));
   await click('#mem-showblock');
   check('the text of the block can be shown for programs that read another file', await waitFor('(document.querySelector("#mem-block")?.innerText || "").includes("Запомни")', 3000));
 

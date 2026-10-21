@@ -82,13 +82,12 @@ while [ "$i" -lt "$MAX_JOBS" ]; do printf 'x\n' >&9; i=$((i + 1)); done
 job_slot() { read -r _ <&9 || true; }
 job_release() { printf 'x\n' >&9; }
 
-# The Galaxy: sections split in five, each with a fresh board (a section that needs another's state is a bug).
+# The Galaxy: sections split in four, each with a fresh board (a section that needs another's state is a bug).
 n=0
 for only in "boot,live,navigator,autopilot,manual,stack,queue,search" \
             "chat,todo,focus,requests,links,archive,limits" \
             "far,lag,galaxies,remote" \
-            "station,crew,arrival,ship,theme,simple,narrow" \
-            "memory"; do
+            "station,crew,arrival,ship,theme,simple,narrow,memory"; do
   n=$((n + 1))
   start_server "ui$n"
   job_slot

@@ -17,6 +17,7 @@ import { Gl } from './Gl';
 import { RichText } from './RichText';
 import { Memory } from './FocusOther';
 import { openRemember } from './memory-api';
+import { dialogOpen } from '../dialogs';
 import type { TurnData } from '../types';
 import './chat.css';
 
@@ -145,6 +146,8 @@ export function Chat(): JSX.Element {
   const onKey = (e: KeyboardEvent): void => {
     const ta = e.target as HTMLTextAreaElement;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void submit(e); return; }
+    // A dialog over the chat (the «В память» one) takes Esc: the page's own handler closes it.
+    if (e.key === 'Escape' && dialogOpen()) return;
     if (e.key === 'Escape') { ta.value = ''; ta.blur(); panels.chat.value = false; e.stopPropagation(); return; }
     const log = logRef.current;
     if (!log || !showTurns) return;
