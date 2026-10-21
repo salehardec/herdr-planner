@@ -434,7 +434,7 @@ mod tests {
         "\n",
         r#"{"type":"attachment","timestamp":"2026-10-19T06:07:29.959Z","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #2] переделай"},{"type":"image","source":{}}]}}"#,
         "\n",
-        r#"{"type":"attachment","timestamp":"2026-10-19T06:07:39.914Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicatalog/2 ждёт тебя"}}"#,
+        r#"{"type":"attachment","timestamp":"2026-10-19T06:07:39.914Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicache/2 ждёт тебя"}}"#,
         "\n",
         r#"{"type":"user","isMeta":true,"timestamp":"2026-10-19T06:08:00.000Z","message":{"content":"<system-reminder>x</system-reminder>"}}"#,
         "\n",
@@ -449,9 +449,9 @@ mod tests {
         let text = [
             r#"{"type":"user","timestamp":"2026-10-19T09:07:17.000Z","message":{"content":"сливай"}}"#,
             r#"{"type":"assistant","timestamp":"2026-10-19T09:07:23.000Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}"#,
-            r#"{"type":"attachment","timestamp":"2026-10-19T09:07:52.000Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicatalog/4 ждёт"}}"#,
+            r#"{"type":"attachment","timestamp":"2026-10-19T09:07:52.000Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicache/4 ждёт"}}"#,
             r#"{"type":"assistant","timestamp":"2026-10-19T09:08:20.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Слил APC-4."}]}}"#,
-            r#"{"type":"attachment","timestamp":"2026-10-19T09:09:00.000Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicatalog/5 ждёт"}}"#,
+            r#"{"type":"attachment","timestamp":"2026-10-19T09:09:00.000Z","attachment":{"type":"queued_command","prompt":"[Уведомление доски] apicache/5 ждёт"}}"#,
             r#"{"type":"assistant","timestamp":"2026-10-19T09:09:10.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"APC-5 готова."}]}}"#,
         ]
         .join("\n");
