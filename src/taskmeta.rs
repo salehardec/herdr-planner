@@ -214,18 +214,18 @@ mod tests {
         "id": "herdr-planner/2",
         "repo": "herdr-planner",
         "n": 2,
-        "root": "/mnt/Data/Projects/herdr/herdr-planner",
+        "root": "/srv/projects/herdr-planner",
         "title": "Дизайн галактики",
         "description": "Сделать макеты трёх экранов; см. ветку work/2.",
-        "owner": "salehardec",
+        "owner": "me",
         "app": "omp",
         "stage": "done",
         "created": 1792389651900,
         "at": 1792390697151,
         "settings": {"worker.agent": "omp/deepseek/deepseek-v4-flash", "merge.by": "itself"},
         "model": null,
-        "session": "/home/salehardec/.omp/agent/sessions/-x/2026-10-19T07-26-47-619Z_01a1.jsonl",
-        "worktree": "/home/salehardec/.herdr/worktrees/herdr-planner/work-2",
+        "session": "/home/me/.omp/agent/sessions/-x/2026-10-19T07-26-47-619Z_01a1.jsonl",
+        "worktree": "/home/me/.herdr/worktrees/herdr-planner/work-2",
         "branch": "work/2",
         "after": ["herdr-planner/1", "herdr-planner/7"],
         "afterDone": [{"id": "herdr-planner/1", "title": "Старое"}],
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(t.model, "", "a null model is empty");
         assert!(t.session.ends_with(".jsonl"));
         assert_eq!(t.branch, "work/2");
-        assert_eq!(t.root, "/mnt/Data/Projects/herdr/herdr-planner");
+        assert_eq!(t.root, "/srv/projects/herdr-planner");
         assert_eq!(t.exited_at_ms, 1_792_390_700_000);
         assert_eq!(t.after, vec!["herdr-planner/1", "herdr-planner/7"]);
     }

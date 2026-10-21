@@ -237,7 +237,7 @@ fn git_quick(dir: &Path, args: &[&str]) -> Option<String> {
 pub enum Host {
     GitHub,
     GitLabCom,
-    /// A self-hosted GitLab (its name has `gitlab` in it), e.g. `gitlab.yanao.ru`.
+    /// A self-hosted GitLab (its name has `gitlab` in it), e.g. `gitlab.example.com`.
     GitLabSelf(String),
     /// Any other host: clone only, no fork or permission features.
     Other(String),
@@ -2298,7 +2298,7 @@ fn encode_path(path: &str) -> String {
     path.replace('/', "%2F")
 }
 
-/// The word after `key` in a CLI's status text (`account salehardec (keyring)` → `salehardec`).
+/// The word after `key` in a CLI's status text (`account me (keyring)` → `me`).
 fn word_after(text: &str, key: &str) -> Option<String> {
     text.split_whitespace()
         .skip_while(|w| *w != key)
@@ -2529,14 +2529,14 @@ esac
             "remote",
             "add",
             "origin",
-            "git@gitlab.yanao.ru:group/proj.git",
+            "git@gitlab.example.com:group/proj.git",
         ]);
         let got = complete_path(&format!("{}/pr", s.path().display()), &[], 10);
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].branch.as_deref(), Some("main"));
         assert_eq!(
             got[0].origin.as_deref(),
-            Some("git@gitlab.yanao.ru:group/proj.git")
+            Some("git@gitlab.example.com:group/proj.git")
         );
     }
 
@@ -2553,21 +2553,21 @@ esac
         let gh2 = parse_address("github.com/o/r").unwrap();
         assert_eq!(gh2.clone_url, "https://github.com/o/r.git");
 
-        let scp = parse_address("git@gitlab.yanao.ru:group/sub/r.git").unwrap();
-        assert_eq!(scp.kind, Host::GitLabSelf("gitlab.yanao.ru".into()));
+        let scp = parse_address("git@gitlab.example.com:group/sub/r.git").unwrap();
+        assert_eq!(scp.kind, Host::GitLabSelf("gitlab.example.com".into()));
         assert_eq!(scp.owner_path, "group/sub");
         assert_eq!(scp.name, "r");
-        assert_eq!(scp.clone_url, "git@gitlab.yanao.ru:group/sub/r.git");
+        assert_eq!(scp.clone_url, "git@gitlab.example.com:group/sub/r.git");
 
         let com = parse_address("gitlab.com/g/r").unwrap();
         assert_eq!(com.kind, Host::GitLabCom);
         assert_eq!(com.clone_url, "https://gitlab.com/g/r.git");
 
-        let trailing = parse_address("https://gitlab.yanao.ru/group/sub/r/").unwrap();
+        let trailing = parse_address("https://gitlab.example.com/group/sub/r/").unwrap();
         assert_eq!(trailing.path(), "group/sub/r");
 
-        let ported = parse_address("ssh://git@gitlab.yanao.ru:2222/a/b/c.git").unwrap();
-        assert_eq!(ported.clone_url, "ssh://git@gitlab.yanao.ru:2222/a/b/c.git");
+        let ported = parse_address("ssh://git@gitlab.example.com:2222/a/b/c.git").unwrap();
+        assert_eq!(ported.clone_url, "ssh://git@gitlab.example.com:2222/a/b/c.git");
         assert_eq!(ported.name, "c");
 
         let other = parse_address("https://git.example.org/team/tool.git").unwrap();
@@ -2576,8 +2576,8 @@ esac
 
     #[test]
     fn parse_address_drops_credentials_and_refuses_bad_input() {
-        let a = parse_address("https://user:tok3n@gitlab.yanao.ru/g/r.git").unwrap();
-        assert_eq!(a.clone_url, "https://gitlab.yanao.ru/g/r.git");
+        let a = parse_address("https://user:tok3n@gitlab.example.com/g/r.git").unwrap();
+        assert_eq!(a.clone_url, "https://gitlab.example.com/g/r.git");
         for bad in [
             "",
             "o/r",
@@ -2632,7 +2632,7 @@ esac
             s.path(),
             "gh",
             r#"case "$1 $2" in
-  "auth status") echo "Logged in to github.com account salehardec (keyring)" >&2; exit 0 ;;
+  "auth status") echo "Logged in to github.com account me (keyring)" >&2; exit 0 ;;
   "repo view") echo '{"viewerPermission":"WRITE","isFork":false,"parent":null,"defaultBranchRef":{"name":"main"},"nameWithOwner":"o/r","isPrivate":false}'; exit 0 ;;
 esac
 exit 1
@@ -2647,7 +2647,7 @@ exit 1
         assert_eq!(got.default_branch.as_deref(), Some("main"));
         let login = got.login.unwrap();
         assert!(login.ok);
-        assert_eq!(login.user.as_deref(), Some("salehardec"));
+        assert_eq!(login.user.as_deref(), Some("me"));
         assert_eq!(got.suggested_name, "r");
         assert_eq!(got.clone_dir, format!("{}/r", cfg.projects_dir.display()));
 
@@ -2678,7 +2678,7 @@ esac
                 &format!("glab-{level}"),
                 &format!(
                     r#"case "$1" in
-  auth) echo "Logged in to gitlab.yanao.ru as salehardec" >&2; exit 0 ;;
+  auth) echo "Logged in to gitlab.example.com as me" >&2; exit 0 ;;
   api) echo '{{"permissions":{{"project_access":{{"access_level":{level}}},"group_access":null}},"forked_from_project":null,"default_branch":"main","visibility":"internal"}}'; exit 0 ;;
 esac
 exit 1
@@ -2687,15 +2687,15 @@ exit 1
             )
         };
         let t = tools_with("/nonexistent/gh".into(), glab(30));
-        let got = inspect_with(&cfg, "git@gitlab.yanao.ru:group/sub/r.git", &t)
+        let got = inspect_with(&cfg, "git@gitlab.example.com:group/sub/r.git", &t)
             .await
             .unwrap();
         assert_eq!(got.can_write, Some(true));
         assert_eq!(got.private, Some(true));
-        assert_eq!(got.login.unwrap().user.as_deref(), Some("salehardec"));
+        assert_eq!(got.login.unwrap().user.as_deref(), Some("me"));
 
         let t = tools_with("/nonexistent/gh".into(), glab(10));
-        let got = inspect_with(&cfg, "git@gitlab.yanao.ru:group/sub/r.git", &t)
+        let got = inspect_with(&cfg, "git@gitlab.example.com:group/sub/r.git", &t)
             .await
             .unwrap();
         assert_eq!(got.can_write, Some(false));
@@ -2704,14 +2704,14 @@ exit 1
             s.path(),
             "glab-out",
             r#"case "$1" in
-  auth) echo "x gitlab.yanao.ru: not logged in" >&2; exit 1 ;;
-  api) echo "GET https://gitlab.yanao.ru/api/v4/projects: 401 {message: 401 Unauthorized}" >&2; exit 1 ;;
+  auth) echo "x gitlab.example.com: not logged in" >&2; exit 1 ;;
+  api) echo "GET https://gitlab.example.com/api/v4/projects: 401 {message: 401 Unauthorized}" >&2; exit 1 ;;
 esac
 exit 1
 "#,
         );
         let t = tools_with("/nonexistent/gh".into(), not_in);
-        let got = inspect_with(&cfg, "git@gitlab.yanao.ru:group/sub/r.git", &t)
+        let got = inspect_with(&cfg, "git@gitlab.example.com:group/sub/r.git", &t)
             .await
             .unwrap();
         assert_eq!(got.can_write, None);
@@ -2719,12 +2719,12 @@ exit 1
         assert!(!login.ok);
         assert_eq!(
             login.hint,
-            "Войди: glab auth login --hostname gitlab.yanao.ru"
+            "Войди: glab auth login --hostname gitlab.example.com"
         );
         assert!(got
             .notes
             .iter()
-            .any(|n| n.contains("glab auth login --hostname gitlab.yanao.ru")));
+            .any(|n| n.contains("glab auth login --hostname gitlab.example.com")));
     }
 
     #[tokio::test]
@@ -2810,7 +2810,7 @@ exit 1
             "remote",
             "add",
             "origin",
-            "git@gitlab.yanao.ru:group/gigam-server.git",
+            "git@gitlab.example.com:group/gigam-server.git",
         ]);
         let mut req = request(Mode::Folder, "gigam-server");
         req.path = Some(repo.display().to_string());
@@ -2837,7 +2837,7 @@ exit 1
         assert!(got.notes.iter().any(|n| n.contains("архиве")));
         assert_eq!(
             got.origin.as_deref(),
-            Some("git@gitlab.yanao.ru:group/gigam-server.git")
+            Some("git@gitlab.example.com:group/gigam-server.git")
         );
         let log = board_log(s.path());
         assert!(
@@ -2946,7 +2946,7 @@ exit 1
         );
         let t = tools_with("/nonexistent/gh".into(), glab);
         let mut req = request(Mode::Fork, "proj");
-        req.url = Some("git@gitlab.yanao.ru:group/proj.git".into());
+        req.url = Some("git@gitlab.example.com:group/proj.git".into());
         req.dir = Some(s.path().join("Projects").display().to_string());
         let got = add_at(&cfg, None, &req, &no_progress, &t).await.unwrap();
         assert_eq!(got.fork_of.as_deref(), Some("group/proj"));
@@ -2956,7 +2956,7 @@ exit 1
         );
         assert_eq!(
             got.upstream.as_deref(),
-            Some("git@gitlab.yanao.ru:group/proj.git")
+            Some("git@gitlab.example.com:group/proj.git")
         );
         assert_eq!(
             got.settings,
@@ -3155,7 +3155,7 @@ esac
             "remote",
             "add",
             "origin",
-            "git@gitlab.yanao.ru:group/proj.git",
+            "git@gitlab.example.com:group/proj.git",
         ]);
         let glab = script(
             s.path(),
@@ -3183,7 +3183,7 @@ exit 1
         );
         assert_eq!(
             git_in(&repo, &["remote", "get-url", "upstream"]),
-            "git@gitlab.yanao.ru:group/proj.git"
+            "git@gitlab.example.com:group/proj.git"
         );
     }
 
