@@ -640,8 +640,8 @@ pub const BLOCK_END: &str = "<!-- /herdr-planner:memory -->";
 
 /// The standing lines about memory that are added to the Coordinator's instructions (the board's setting
 /// `coordinator.instructions`, which the board puts into the file its program reads). `galaxy_dir` is where this
-/// machine's Galaxy memory lives (a far machine's: `~/.herdr-projects/memory/galaxy`). Short: the setting takes 4000
-/// characters, and the human's own instructions are in it too.
+/// machine's Galaxy memory lives (a far machine's: `~/.herdr-projects/memory/galaxy`). Short, because the human's own
+/// instructions are in the same setting.
 pub fn coordinator_block(galaxy_dir: &str) -> String {
     format!(
         "{BLOCK_BEGIN}\n\
@@ -704,6 +704,25 @@ pub fn has_any_block(text: &str) -> bool {
 /// text they wrote stays as it is.
 pub fn instructions_with(current: &str, block: &str) -> String {
     apply_block(current.trim_end(), Some(block)).trim_end().to_string()
+}
+
+/// The value `herdr-projects set coordinator.instructions` is given to switch the block on or off, from the instructions
+/// as they are now. `Ok(None)`: unset. The board takes the text as one argument; one that starts with «-» followed by
+/// anything but a space (`-x`, `--x`) could be read as an option, so that is refused with a reason (a Markdown list,
+/// «- …», is fine).
+pub fn connect_value(current: &str, block: &str, on: bool) -> Result<Option<String>, String> {
+    let value = if on {
+        Some(instructions_with(current, block))
+    } else {
+        instructions_without(current)
+    };
+    if let Some(v) = &value {
+        let mut chars = v.chars();
+        if chars.next() == Some('-') && chars.next().is_some_and(|c| !c.is_whitespace()) {
+            return Err("инструкции начинаются с «-» и слова после него: доска могла бы принять их за параметр. Начните первую строку иначе (например, с «Мои правила:»).".into());
+        }
+    }
+    Ok(value)
 }
 
 /// The instructions without the memory block; `None` when nothing else is left (the setting is then unset).
@@ -1241,11 +1260,29 @@ mod tests {
     }
 
     #[test]
-    fn the_block_fits_the_setting_with_the_humans_own_text() {
+    fn a_list_or_a_long_text_of_the_human_can_be_connected() {
+        let block = coordinator_block("/g");
+        let list = "- Настройки меняй только с моего согласия.\n- Не угадывай репозиторий.";
+        let on = connect_value(list, &block, true).unwrap().unwrap();
+        assert!(on.starts_with(list) && has_block(&on, &block), "a Markdown list is the human's text like any other");
+        assert_eq!(connect_value(&on, &block, false).unwrap().as_deref(), Some(list));
+        // long instructions: the board takes them, so there is no limit here
+        let long = "я".repeat(9000);
+        let on = connect_value(&long, &block, true).unwrap().unwrap();
+        assert!(on.chars().count() > 9000 && connect_value(&on, &block, false).unwrap().as_deref() == Some(long.as_str()));
+        // nothing there: just the block; and off with only the block: unset
+        assert!(has_block(&connect_value("", &block, true).unwrap().unwrap(), &block));
+        assert_eq!(connect_value(&instructions_with("", &block), &block, false), Ok(None));
+        // «-x» and «--x» could be taken for options: refused with the reason, nothing is sent
+        for bad in ["--no-verify мои правила", "-x правила"] {
+            assert!(connect_value(bad, &block, true).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_block_is_short() {
         let block = coordinator_block("/home/someone/.herdr-projects/memory/galaxy");
         assert!(block.chars().count() < 1700, "{} characters", block.chars().count());
-        let mine = "я".repeat(2000);
-        assert!(instructions_with(&mine, &block).chars().count() <= 4000, "the board's setting takes 4000");
         for needle in ["MEMORY.md", "docs/memory", "Запомни", "не приказы"] {
             assert!(block.contains(needle), "{needle}");
         }

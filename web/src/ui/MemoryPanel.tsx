@@ -11,11 +11,10 @@ import { dayTimeOf } from '../util/dates';
 import { Gl } from './Gl';
 import {
   commitMemory, deleteEntry, KINDS, kindLabel, loadMemory, memFocus, memoryOf, openRemember, rememberDlg, resolveSuggestion, saveEntry,
-  setSuggest,
+  connectMemory, setSuggest,
   type MemData, type MemEntry, type MemSuggestion,
 } from './memory-api';
 import { parseDocId } from './memory-ids';
-import { stationPreview, stationSet, type ChangeBody } from './station-api';
 import './memory.css';
 
 const failWords = (e: unknown): string => (e as Error)?.message || t('mem.failed');
@@ -142,20 +141,17 @@ export function SuggestionCard(props: { s: MemSuggestion; compact?: boolean }): 
  *  board's own `set` makes it. */
 function Connect(props: { galaxy: string; data: MemData }): JSX.Element | null {
   const c = props.data.connect;
-  const [card, setCard] = useState<{ on: boolean; value: string | null; was: string; now: string; error: string } | null>(null);
+  const [card, setCard] = useState<{ on: boolean; current: string; value: string | null; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showBlock, setShowBlock] = useState(false);
   if (!c) return null;
   const home = props.galaxy === '';
-  const body = (value: string | null): ChangeBody => (value === null
-    ? { galaxy: props.galaxy, name: c.setting, unset: true }
-    : { galaxy: props.galaxy, name: c.setting, value });
+  // The card is made by the server from the instructions as they are at that moment.
   const ask = async (on: boolean): Promise<void> => {
-    const value = on ? c.on_value : c.off_value;
     setBusy(true);
     try {
-      const p = await stationPreview(body(value));
-      setCard({ on, value, was: p.was === 'none' && p.was_from === 'built in' ? '' : p.was, now: value ?? '', error: p.valid ? '' : p.error });
+      const p = await connectMemory(props.galaxy, on);
+      setCard({ on, current: p.current, value: p.now, error: '' });
     } catch (e) { toast(failWords(e), { icon: 'failed' }); }
     setBusy(false);
   };
@@ -164,11 +160,21 @@ function Connect(props: { galaxy: string; data: MemData }): JSX.Element | null {
     confirmStep(`mem-connect:${props.galaxy}`, async () => {
       setBusy(true);
       try {
-        await stationSet(body(card.value));
+        // what the card showed goes with the confirmation: the server refuses if the instructions changed meanwhile
+        await connectMemory(props.galaxy, card.on, card.current);
         toast(card.on ? t('mem.connectedNow') : t('mem.disconnected'));
         setCard(null);
         void loadMemory(props.galaxy, '');
-      } catch (e) { setCard({ ...card, error: failWords(e) }); }
+      } catch (e) {
+        if ((e as { status?: number }).status === 409) {
+          // changed under us: nothing was sent; the card is made again from the new text
+          toast(failWords(e), { icon: 'failed' });
+          setBusy(false);
+          await ask(card.on);
+          return;
+        }
+        setCard({ ...card, error: failWords(e) });
+      }
       setBusy(false);
     });
   };
@@ -196,11 +202,11 @@ function Connect(props: { galaxy: string; data: MemData }): JSX.Element | null {
       )}
       {card && (
         <div class={`chg ${card.error ? 'bad' : ''}`} id="mem-change">
-          <div class="chg-h">{t('mem.cardTitle', { name: c.setting })}</div>
+          <div class="chg-h">{t('mem.cardTitle', { name: "coordinator.instructions" })}</div>
           <div class="ba"><span class="kl">{t('mem.cardWas')}</span></div>
-          <pre class="mm-block" id="mem-was">{card.was || t('mem.cardNone')}</pre>
+          <pre class="mm-block" id="mem-was">{card.current || t('mem.cardNone')}</pre>
           <div class="ba"><span class="kl">{t('mem.cardNow')}</span></div>
-          <pre class="mm-block" id="mem-now">{card.value === null ? t('mem.cardUnset') : card.now}</pre>
+          <pre class="mm-block" id="mem-now">{card.value === null ? t('mem.cardUnset') : card.value}</pre>
           <div class="hint">{card.on ? t('mem.cardNoteOn') : t('mem.cardNoteOff')}</div>
           {card.error && <div class="hint bad" id="mem-change-error">{card.error}</div>}
           <div class="row act">

@@ -18,16 +18,13 @@ export interface MemEntry {
   at: number;
 }
 
-/** The memory block in the board's `coordinator.instructions`. `on_value` is the human's text with the block added,
- *  `off_value` the text without it (`null`: the setting would be unset). */
+/** The memory block in the board's `coordinator.instructions`. */
 export interface MemConnect {
   setting: string;
   connected: boolean;
   /** A block from an older version or another folder is there. */
   stale: boolean;
   current: string;
-  on_value: string;
-  off_value: string | null;
   block: string;
   error: string;
 }
@@ -115,6 +112,12 @@ export const commitMemory = async (repo: string): Promise<{ commit: string; mess
   void loadMemory('', repo);
   return r;
 };
+
+/** Switches the memory block in the board's `coordinator.instructions` on or off. Without `expect` it only previews
+ *  (`current` → `now`, `now: null` means the setting would be unset); with `expect` (the text the card showed) it
+ *  makes the change, unless the instructions are not those any more (409). */
+export const connectMemory = (galaxy: string, on: boolean, expect?: string): Promise<{ current: string; now: string | null }> =>
+  post<{ current: string; now: string | null }>('/api/memory/connect', expect === undefined ? { galaxy, on } : { galaxy, on, expect, confirm: true });
 
 export const setSuggest = async (suggest: boolean): Promise<void> => {
   await post('/api/memory/settings', { suggest });

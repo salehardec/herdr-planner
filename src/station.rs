@@ -36,7 +36,7 @@ pub const PROGRAMS: &[&str] = &[
     "devin",
     "gemini",
 ];
-const BOARD_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const BOARD_WAIT: Duration = Duration::from_secs(30);
 const DOCTOR_WAIT: Duration = Duration::from_secs(60);
 const MODELS_WAIT: Duration = Duration::from_secs(100);
 const SSH_WAIT: Duration = Duration::from_secs(25);
@@ -119,19 +119,19 @@ impl Fail {
 
 /// What a board command printed and how it ended. A home board's failure has its words in both fields.
 #[derive(Debug, Default)]
-struct Out {
+pub(crate) struct Out {
     code: Option<i32>,
     stdout: String,
     stderr: String,
 }
 
 impl Out {
-    fn ok(&self) -> bool {
+    pub(crate) fn ok(&self) -> bool {
         self.code == Some(0)
     }
 
     /// The board's own words for a failure (its error text, else what it printed).
-    fn words(&self) -> String {
+    pub(crate) fn words(&self) -> String {
         let text = if self.stderr.trim().is_empty() {
             self.stdout.trim()
         } else {
@@ -472,7 +472,7 @@ pub(crate) async fn place_of(galaxy: &str) -> Result<Place, Fail> {
 
 /// `herdr-projects ARGS` where the place is. A far machine that does not answer is a 502 with its reason; a board
 /// that answers with an error comes back as `Out` with that error's code.
-async fn board_run(
+pub(crate) async fn board_run(
     cfg: &AppConfig,
     place: &Place,
     args: &[String],

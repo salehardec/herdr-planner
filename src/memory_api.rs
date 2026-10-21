@@ -115,10 +115,9 @@ pub fn suggest_enabled(app: &Shared) -> bool {
 /// The board's setting that carries the human's own instructions for its Coordinator.
 pub const INSTRUCTIONS: &str = "coordinator.instructions";
 
-/// What the panel shows about the memory block in `coordinator.instructions` of a galaxy's board, and the two values a
-/// change would give it: with the block added to what the human wrote, and without it (`null`: the setting would be
-/// unset). The planner changes nothing here: the page shows «было → стало» and asks the board's own `set`, through the
-/// Station's endpoints, after the human confirms. Files the board writes (its `AGENTS.md`, `rules.md`) are not touched.
+/// What the panel shows about the memory block in `coordinator.instructions` of a galaxy's board. Nothing is changed
+/// here: `memory_connect` previews the change and, on the human's confirmation, makes it with the board's own `set`.
+/// Files the board writes (its `AGENTS.md`, `rules.md`) are not touched.
 async fn connect_state(app: &Shared, place: &Place, galaxy_dir: &str) -> Value {
     let block = memory::coordinator_block(galaxy_dir);
     match station::read_settings(&app.cfg, place, "").await {
@@ -134,14 +133,12 @@ async fn connect_state(app: &Shared, place: &Place, galaxy_dir: &str) -> Value {
                 "current": current,
                 "connected": memory::has_block(&current, &block),
                 "stale": memory::has_any_block(&current) && !memory::has_block(&current, &block),
-                "on_value": memory::instructions_with(&current, &block),
-                "off_value": memory::instructions_without(&current),
                 "error": "",
             })
         }
         Err(f) => json!({
             "setting": INSTRUCTIONS, "block": block, "current": "", "connected": false, "stale": false,
-            "on_value": memory::instructions_with("", &block), "off_value": null, "error": f.message(),
+            "error": f.message(),
         }),
     }
 }
@@ -590,6 +587,81 @@ pub async fn memory_settings(State(app): State<Shared>, headers: HeaderMap, Json
     }
     app.db.meta_set(SUGGEST_KEY, if body.suggest { "on" } else { "off" });
     Json(json!({"ok": true, "suggest": body.suggest})).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct ConnectBody {
+    #[serde(default)]
+    galaxy: String,
+    on: bool,
+    /// The instructions the human saw on the card. Absent: only a preview.
+    expect: Option<String>,
+    confirm: Option<bool>,
+}
+
+/// The instructions of the galaxy's board as they are now (empty when the setting is not set).
+async fn current_instructions(app: &Shared, place: &Place) -> Result<String, Fail> {
+    let settings = station::read_settings(&app.cfg, place, "").await.map_err(Fail::refused)?;
+    Ok(station::find(&settings, INSTRUCTIONS)
+        .filter(|s| s.from != "built in" && s.value.trim() != "none")
+        .map(|s| s.value.clone())
+        .unwrap_or_default())
+}
+
+/// `POST /api/memory/connect`: puts the memory block into the board's `coordinator.instructions`, or takes it out.
+/// Without `confirm` it only says what would change («было → стало»). With `confirm` and `expect` (what the card
+/// showed) it reads the instructions again first: if they are not the ones the human saw — an edit in the Station, the
+/// CLI or another tab — nothing is sent (409), so a newer text is never overwritten; otherwise the board's own `set`
+/// (or `unset`) is run with the value built from those fresh instructions. The human's own text is kept as it is.
+pub async fn memory_connect(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<ConnectBody>) -> Response {
+    if !same_origin(&headers) {
+        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
+    }
+    let result = async {
+        if let Some(f) = bad_scope(&body.galaxy, "") {
+            return Err(f);
+        }
+        let place = place_of(&body.galaxy).await?;
+        let dir = match &place {
+            Place::Home => memory::galaxy_dir(&app.cfg).display().to_string(),
+            Place::Far(_) => FAR_GALAXY_DIR.to_string(),
+        };
+        let block = memory::coordinator_block(&dir);
+        let current = current_instructions(&app, &place).await?;
+        let value = memory::connect_value(&current, &block, body.on).map_err(|e| Fail::new(422, e))?;
+        if body.confirm != Some(true) {
+            return Ok(json!({"ok": true, "name": INSTRUCTIONS, "current": current, "now": value}));
+        }
+        let Some(expect) = body.expect.as_deref() else {
+            return Err(Fail::new(400, "нужно показать «было → стало»: передайте expect"));
+        };
+        if expect != current {
+            return Err(Fail::new(
+                409,
+                "Инструкции Координатора изменились после того, как вы открыли карточку. Ничего не отправлено: откройте карточку заново.",
+            ));
+        }
+        let args: Vec<String> = match &value {
+            Some(v) => vec!["set".into(), INSTRUCTIONS.into(), v.clone()],
+            None => vec!["unset".into(), INSTRUCTIONS.into()],
+        };
+        let out = station::board_run(&app.cfg, &place, &args, station::BOARD_WAIT).await?;
+        if !out.ok() {
+            return Err(Fail::new(422, out.words()));
+        }
+        match &place {
+            Place::Home => app::refresh(&app).await,
+            Place::Far(m) => {
+                let _ = crate::api::ask_galaxy(&app, &m.label).await;
+            }
+        }
+        Ok(json!({"ok": true, "name": INSTRUCTIONS, "was": current, "now": value}))
+    }
+    .await;
+    match result {
+        Ok(v) => Json(v).into_response(),
+        Err(f) => f.into_response(),
+    }
 }
 
 /* ───────── suggestions after a task is done ───────── */

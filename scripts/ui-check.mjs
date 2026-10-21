@@ -1484,6 +1484,69 @@ section('memory galaxy', async () => {
   await resetUi();
 });
 
+section('memory connect', async () => {
+  // The memory block goes into the board's coordinator.instructions: the human's text first and untouched, whatever it
+  // is; a change made meanwhile is never overwritten.
+  const cliSet = (value) => execFileSync(join(fixture, 'bin', 'herdr-projects'), ['set', 'coordinator.instructions', value], { env: { ...process.env, FIXTURE_DIR: fixture } });
+  const instr = async () => (await stationOf()).settings.find((x) => x.name === 'coordinator.instructions')?.value || '';
+  const fresh = async () => {   // the panel is made again (it reads the instructions when it opens)
+    await resetUi();
+    await universeOf('alpha');
+    await quasarOf();
+    await waitFor('!!document.querySelector("#mem-connect-toggle") || !!document.querySelector("#mem-disconnect")', 15000);
+  };
+  const original = await instr();
+  const connectNow = async () => { await click('#mem-connect-toggle'); await waitFor('!!document.querySelector("#mem-change-confirm")', 15000); await twoPresses('#mem-change-confirm'); };
+
+  // 1. the instructions change after the card was opened
+  const base = 'Мои правила:\n1. Первое правило.';
+  cliSet(base);
+  await fresh();
+  await click('#mem-connect-toggle');
+  check('the card opens with the instructions as they are', await waitFor('!!document.querySelector("#mem-change-confirm")', 15000) && (await text('#mem-was')).includes('1. Первое правило.'));
+  const newer = base + '\n3. НОВОЕ ПРАВИЛО ЧЕЛОВЕКА';
+  cliSet(newer);
+  await twoPresses('#mem-change-confirm');
+  await sleep(1500);
+  check('an edit made meanwhile is not overwritten: the board still has the newer text, without the block', (await instr()) === newer, await instr());
+  check('and the card is made again from the newer text', await waitFor('(document.querySelector("#mem-was")?.innerText || "").includes("НОВОЕ ПРАВИЛО ЧЕЛОВЕКА") && (document.querySelector("#mem-now")?.innerText || "").includes("НОВОЕ ПРАВИЛО ЧЕЛОВЕКА")', 10000), await text('#mem-change'));
+  await twoPresses('#mem-change-confirm');
+  check('confirmed again, the block is added to the newer text', await waitFor(`fetch("/api/station").then((r) => r.json()).then((d) => { const v = d.settings.find((x) => x.name === "coordinator.instructions")?.value || ""; return v.startsWith(${JSON.stringify(newer)}) && v.includes("herdr-planner:memory"); })`, 10000), await instr());
+
+  // 2. instructions that are a Markdown list
+  const list = '- Настройки меняй только с моего согласия.\n- Не угадывай репозиторий.';
+  cliSet(list);
+  await fresh();
+  await connectNow();
+  check('a list starting with «-» can be connected: the text first and untouched', await waitFor(`fetch("/api/station").then((r) => r.json()).then((d) => { const v = d.settings.find((x) => x.name === "coordinator.instructions")?.value || ""; return v.startsWith(${JSON.stringify(list)}) && v.includes("herdr-planner:memory"); })`, 10000), await instr());
+  await waitFor('!!document.querySelector("#mem-disconnect")', 10000);
+  await click('#mem-disconnect');
+  await waitFor('!!document.querySelector("#mem-change-confirm")', 10000);
+  await twoPresses('#mem-change-confirm');
+  check('and disconnected: exactly the list again', await waitFor(`fetch("/api/station").then((r) => r.json()).then((d) => d.settings.find((x) => x.name === "coordinator.instructions")?.value === ${JSON.stringify(list)})`, 10000), await instr());
+
+  // 3. long instructions
+  const long = 'Длинное правило. '.repeat(400);
+  cliSet(long.trimEnd());
+  await fresh();
+  await connectNow();
+  check('long instructions (6 800 characters) can be connected; the board takes any length', await waitFor('fetch("/api/station").then((r) => r.json()).then((d) => { const v = d.settings.find((x) => x.name === "coordinator.instructions")?.value || ""; return v.length > 6800 && v.includes("herdr-planner:memory"); })', 10000));
+  await waitFor('!!document.querySelector("#mem-disconnect")', 10000);
+  await click('#mem-disconnect');
+  await waitFor('!!document.querySelector("#mem-change-confirm")', 10000);
+  await twoPresses('#mem-change-confirm');
+  check('and the text comes back whole', await waitFor(`fetch("/api/station").then((r) => r.json()).then((d) => d.settings.find((x) => x.name === "coordinator.instructions")?.value === ${JSON.stringify(long.trimEnd())})`, 10000));
+
+  // 4. text that could be read as an option is refused, with the reason, and nothing is sent
+  cliSet('--x опасно');
+  await fresh();
+  const sets = setCalls('coordinator.instructions').length;
+  await click('#mem-connect-toggle');
+  check('a text starting with «--x» is refused with a reason; no card, nothing sent', await waitFor('(document.querySelector("#toasts")?.innerText || "").includes("параметр")', 8000) && !(await exists('#mem-change')) && setCalls('coordinator.instructions').length === sets && (await instr()) === '--x опасно', await text('#toasts'));
+  cliSet(original || 'Мои правила, поверх общих:\n1. Настройки меняй только с моего явного согласия.');
+  await resetUi();
+});
+
 section('memory universe', async () => {
   await resetUi();
   await universeOf('alpha');
