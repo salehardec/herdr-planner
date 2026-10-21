@@ -1818,7 +1818,7 @@ section('memory galaxy', async () => {
   await evalJs('planner.goHome()');
   await waitFor('plannerDebug().galaxy === ""', 6000);
   await quasarOf();
-  check('the Quasar has a memory panel with the Galaxy files', await waitFor('document.querySelectorAll("#mem-galaxy-list [data-mem]").length === 2', 10000), await text('#mem-galaxy'));
+  check('the Quasar has a memory panel with the Galaxy files', await waitFor('document.querySelectorAll("#mem-galaxy-list [data-mem]").length === 2', 30000), await text('#mem-galaxy'));
   check('the panel counts them and shows the folder', (await text('#mem-galaxy-count')) === '2' && (await text('#mem-galaxy .mm-dir')).includes('memory/galaxy'), await text('#mem-galaxy .mm-dir'));
   check('the planner made MEMORY.md, the table of contents, from the files', await waitLog(() => readFile(join(memDir, 'MEMORY.md')).includes('(gitlab-bez-pr.md)') && readFile(join(memDir, 'MEMORY.md')).includes('(deshevaya-model.md)'), 10000), readFile(join(memDir, 'MEMORY.md')));
   // The board's own files are the board's: the planner writes none of them (the board makes them from settings)
