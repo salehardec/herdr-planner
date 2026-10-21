@@ -442,5 +442,6 @@ export const ru: Record<string, string | string[]> = {
   'mem.farNoUniverse': 'Память вселенной далёкой машины живёт в git: запишите её в своей галактике',
   'mem.whereGalaxy': 'Галактика {g}', 'mem.whereUniverse': 'вселенная {repo}', 'mem.rememberGo': 'Запомнить: {where}', 'mem.rememberedIn': 'Запомнено: {where}',
   'mem.toMemory': 'В память', 'mem.toMemoryTip': 'Запомнить это — в память Галактики или вселенной',
+  'mem.suggestOn': 'вкл', 'mem.suggestOff': 'выкл', 'mem.suggestSetting': "Предлагать строки для памяти вселенной, когда задача сделана: модель читает итог задачи; без вашего согласия ничего не пишется.",
   'search.memory': 'Память', 'search.closing': 'Итоги задач',
 };

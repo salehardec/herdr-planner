@@ -48,6 +48,7 @@ export interface MemData {
   entries: MemEntry[];
   foreign?: { program: string; label: string; dir: string; entries: MemEntry[] }[];
   connect?: MemConnect;
+  settings?: { suggest: boolean };
   git?: { checkout: boolean; dirty: { state: string; file: string }[] };
   suggestions?: MemSuggestion[];
   note?: string;
@@ -115,6 +116,11 @@ export const setConnect = async (galaxy: string, on: boolean): Promise<MemConnec
   const r = await post<{ connect: MemConnect }>('/api/memory/connect', { galaxy, on });
   void loadMemory(galaxy, '');
   return r.connect;
+};
+
+export const setSuggest = async (suggest: boolean): Promise<void> => {
+  await post('/api/memory/settings', { suggest });
+  void loadMemory('', '');
 };
 
 export const resolveSuggestion = async (

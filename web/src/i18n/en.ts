@@ -429,5 +429,6 @@ export const en: Record<string, string | string[]> = {
   'mem.farNoUniverse': 'A far machine\'s universe memory lives in git: write it in your own galaxy',
   'mem.whereGalaxy': 'Galaxy {g}', 'mem.whereUniverse': 'universe {repo}', 'mem.rememberGo': 'Remember: {where}', 'mem.rememberedIn': 'Remembered: {where}',
   'mem.toMemory': 'To memory', 'mem.toMemoryTip': 'Remember this — in the Galaxy\'s or a universe\'s memory',
+  'mem.suggestOn': 'on', 'mem.suggestOff': 'off', 'mem.suggestSetting': "Propose lines for the universe's memory when a task is done: a model reads the task's closing note; nothing is written without your agreement.",
   'search.memory': 'Memory', 'search.closing': 'Task results',
 };

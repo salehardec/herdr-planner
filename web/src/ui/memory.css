@@ -61,3 +61,4 @@
 .chat .mm-tomem .gl{width:11px;height:11px}
 .closing h3 .mm-tomem{margin-left:auto;display:inline-flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0}
 @media (hover:none){.mm-tomem{opacity:1}}
+.mm-set{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}

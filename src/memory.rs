@@ -516,13 +516,22 @@ pub fn universe_store(root: &str, repo: &str) -> Store {
     Store::new(Path::new(root).join(UNIVERSE_DIR), &format!("Память вселенной {repo}"))
 }
 
-/// The folder of a repository the board knows, by name; `None` when it has no folder on this machine.
-pub fn repo_root(cfg: &AppConfig, repo: &str) -> Option<String> {
+/// The universes of this machine: the board's repositories that have a folder here. The home folder and the board's
+/// own folders (the Coordinators') are on the board's list, but they are not projects, and have no universe memory.
+pub fn universes(cfg: &AppConfig) -> Vec<crate::taskmeta::RepoInfo> {
+    let home = crate::config::home();
     crate::taskmeta::repos(&cfg.data_dir)
         .into_iter()
-        .find(|r| r.name == repo)
-        .map(|r| r.root)
-        .filter(|r| !r.is_empty() && Path::new(r).is_dir())
+        .filter(|r| {
+            let p = Path::new(&r.root);
+            !r.root.is_empty() && p != home && !p.starts_with(&cfg.data_dir) && p.is_dir()
+        })
+        .collect()
+}
+
+/// The folder of a universe by name; `None` when it has none on this machine.
+pub fn repo_root(cfg: &AppConfig, repo: &str) -> Option<String> {
+    universes(cfg).into_iter().find(|r| r.name == repo).map(|r| r.root)
 }
 
 /* ───────── memory kept by the Coordinator's own program (read only) ───────── */
@@ -733,8 +742,8 @@ pub fn home_docs(cfg: &AppConfig, host: &str) -> Vec<SearchDoc> {
         &format!("Память › {host} (Галактика)"),
         &galaxy_store(cfg).list(),
     );
-    for r in crate::taskmeta::repos(&cfg.data_dir) {
-        if r.root.is_empty() || !crate::taskmeta::valid_repo(&r.name) {
+    for r in universes(cfg) {
+        if !crate::taskmeta::valid_repo(&r.name) {
             continue;
         }
         let entries = universe_store(&r.root, &r.name).list();
@@ -1289,6 +1298,26 @@ mod tests {
         assert!(docs[0].text.contains("localStorage") && docs[0].title.contains("ALP-4"));
         std::fs::write(task_dir.join("closing.md"), "Другой итог, длиннее прежнего.\n").unwrap();
         assert!(closing_docs(&cfg, "host", std::slice::from_ref(&t)).first().unwrap().text.contains("Другой итог"));
+    }
+
+    #[test]
+    fn universes_are_the_boards_repos_that_have_a_project_folder_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = crate::machines::test_cfg(dir.path());
+        let proj = dir.path().join("projects/alpha");
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::create_dir_all(cfg.data_dir.join("coordinator/default/chat")).unwrap();
+        let repos = serde_json::json!({
+            "alpha": proj.to_str().unwrap(),
+            "gone": dir.path().join("projects/gone").to_str().unwrap(),
+            "coordinator": cfg.data_dir.join("coordinator/default/chat").to_str().unwrap(),
+        });
+        std::fs::write(cfg.data_dir.join("repos.json"), repos.to_string()).unwrap();
+        let names: Vec<String> = universes(&cfg).into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["alpha"], "a missing folder and the board's own folders are not universes");
+        assert_eq!(repo_root(&cfg, "alpha").as_deref(), proj.to_str());
+        assert_eq!(repo_root(&cfg, "coordinator"), None);
+        assert_eq!(repo_root(&cfg, "nope"), None);
     }
 
     #[test]

@@ -116,10 +116,8 @@ pub fn start(app: Shared) -> Option<Guard> {
     for dir in crate::memory::coordinator_dirs(&cfg.data_dir) {
         watch(dir, RecursiveMode::NonRecursive);
     }
-    for r in crate::taskmeta::repos(&cfg.data_dir) {
-        if !r.root.is_empty() {
-            watch(std::path::Path::new(&r.root).join(crate::memory::UNIVERSE_DIR), RecursiveMode::NonRecursive);
-        }
+    for r in crate::memory::universes(&cfg) {
+        watch(std::path::Path::new(&r.root).join(crate::memory::UNIVERSE_DIR), RecursiveMode::NonRecursive);
     }
     watch(theme_dir, RecursiveMode::NonRecursive);
     let state = config::state_home().join("omarchy/agents/usage");

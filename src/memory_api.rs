@@ -30,6 +30,7 @@ const FAR_WAIT: Duration = Duration::from_secs(25);
 /// The Galaxy memory on a far machine (the same place as at home, under that machine's home folder).
 pub const FAR_GALAXY_DIR: &str = "~/.herdr-projects/memory/galaxy";
 const CONNECT_KEY: &str = "memory.connect";
+const SUGGEST_KEY: &str = "memory.suggest";
 
 /// The memory of the far galaxies as the planner last read it (for the search; the panel reads fresh).
 #[derive(Debug, Clone, Default)]
@@ -204,6 +205,11 @@ pub fn connect_enabled(app: &Shared) -> bool {
     app.db.meta_get(CONNECT_KEY).as_deref() != Some("off")
 }
 
+/// Whether the model proposes memory lines when a task is done (on until the human switches it off).
+pub fn suggest_enabled(app: &Shared) -> bool {
+    app.db.meta_get(SUGGEST_KEY).as_deref() != Some("off")
+}
+
 /// Brings this machine's Coordinators' instruction files to the wanted state. Returns the files written.
 pub fn ensure_local(cfg: &AppConfig, on: bool) -> Vec<String> {
     let block = memory::coordinator_block(&memory::galaxy_dir(cfg).display().to_string());
@@ -351,8 +357,8 @@ pub async fn ensure_connected(app: &Shared) {
     let _ = tokio::task::spawn_blocking(move || {
         // the Galaxy's own index: an agent that added a file by hand leaves MEMORY.md behind
         memory::galaxy_store(&cfg).reindex();
-        for r in taskmeta::repos(&cfg.data_dir) {
-            if !r.root.is_empty() && taskmeta::valid_repo(&r.name) {
+        for r in memory::universes(&cfg) {
+            if taskmeta::valid_repo(&r.name) {
                 memory::universe_store(&r.root, &r.name).reindex_existing();
             }
         }
@@ -486,6 +492,7 @@ async fn panel_read(app: &Shared, q: GetQuery) -> Result<Value, Fail> {
             .map_err(|e| Fail::new(500, e.to_string()))??;
             if repo.is_empty() {
                 v["connect"] = local_connect(app);
+                v["settings"] = json!({"suggest": suggest_enabled(app)});
             } else {
                 v["suggestions"] = json!(suggestions_for(app, &repo).await);
             }
@@ -760,6 +767,20 @@ pub async fn memory_commit(State(app): State<Shared>, headers: HeaderMap, Json(b
 }
 
 #[derive(Deserialize)]
+pub struct SettingsBody {
+    suggest: bool,
+}
+
+/// `POST /api/memory/settings`: whether the model proposes memory lines when a task is done.
+pub async fn memory_settings(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<SettingsBody>) -> Response {
+    if !same_origin(&headers) {
+        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
+    }
+    app.db.meta_set(SUGGEST_KEY, if body.suggest { "on" } else { "off" });
+    Json(json!({"ok": true, "suggest": body.suggest})).into_response()
+}
+
+#[derive(Deserialize)]
 pub struct ConnectBody {
     #[serde(default)]
     galaxy: String,
@@ -852,7 +873,7 @@ pub async fn sync_snapshot(app: &Shared) {
 /// A task became done: ask the model once for one or two lines worth keeping in its universe's memory. The human
 /// decides; nothing is written here.
 pub async fn suggest_for(app: &Shared, t: &Task) {
-    if memory::repo_root(&app.cfg, &t.repo).is_none() {
+    if !suggest_enabled(app) || memory::repo_root(&app.cfg, &t.repo).is_none() {
         return;
     }
     let (db, id, repo, tag) = (app.db.clone(), t.id.clone(), t.repo.clone(), t.tag.clone());

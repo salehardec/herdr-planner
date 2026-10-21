@@ -67,6 +67,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/memory/delete", post(crate::memory_api::memory_delete))
         .route("/api/memory/commit", post(crate::memory_api::memory_commit))
         .route("/api/memory/connect", post(crate::memory_api::memory_connect))
+        .route("/api/memory/settings", post(crate::memory_api::memory_settings))
         .route("/api/memory/suggestion", post(crate::memory_api::memory_suggestion))
         .route("/api/station", get(station::station_get))
         .route("/api/station/models", get(station::station_models))

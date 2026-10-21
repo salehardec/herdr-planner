@@ -11,7 +11,7 @@ import { dayTimeOf } from '../util/dates';
 import { Gl } from './Gl';
 import {
   commitMemory, deleteEntry, KINDS, kindLabel, loadMemory, memFocus, memoryOf, openRemember, rememberDlg, resolveSuggestion, saveEntry,
-  setConnect,
+  setConnect, setSuggest,
   type MemData, type MemEntry, type MemSuggestion,
 } from './memory-api';
 import { parseDocId } from './memory-ids';
@@ -275,6 +275,13 @@ export function MemoryPanel(props: { galaxy: string; repo: string }): JSX.Elemen
       {universeSug.map((s) => <SuggestionCard key={s.task} s={s} />)}
 
       {!repo && data && <Connect galaxy={galaxy} data={data} />}
+      {!repo && data?.settings && (
+        <div class="mm-set">
+          <button class={`tog ${data.settings.suggest ? 'on' : ''}`} type="button" id="mem-suggest-toggle" aria-pressed={data.settings.suggest}
+            onClick={() => void setSuggest(!data.settings!.suggest)}>{data.settings.suggest ? t('mem.suggestOn') : t('mem.suggestOff')}</button>
+          <span class="hint">{t('mem.suggestSetting')}</span>
+        </div>
+      )}
 
       {entries.length > 5 && (
         <input class="field" id="mem-filter" type="search" value={q} placeholder={t('mem.filter')} aria-label={t('mem.filter')} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />

@@ -1507,6 +1507,19 @@ section('memory suggestions', async () => {
   check('the task\'s own panel carries the suggestion beside its closing note', await waitFor('!!document.querySelector(\'#closing .mm-sug[data-sug="delta/1"]\')', 8000));
   await click('#closing [data-act="mem-sug-dismiss"]');
   check('«Не нужно» drops it and writes nothing', await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => !s.memory_suggestions.some((m) => m.task === "delta/1"))', 8000) && !existsSync(join(fixture, 'projects', 'herdr', 'delta', 'docs', 'memory')));
+  // the switch: off, and a done task is not sent to the model
+  await resetUi();
+  await quasarOf();
+  await waitFor('!!document.querySelector("#mem-suggest-toggle")', 8000);
+  check('the panel says the proposals are on', (await text('#mem-suggest-toggle')) === 'вкл', await text('#mem-suggest-toggle'));
+  await click('#mem-suggest-toggle');
+  check('and the switch turns them off', await waitFor('(document.querySelector("#mem-suggest-toggle")?.innerText || "") === "выкл"', 6000) && (await api('/api/memory'))?.[1]?.settings?.suggest === false);
+  const a1 = asked();
+  await post('/api/action', { action: 'approve', id: 'sigma/2', confirm: true });
+  await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => s.tasks.some((t) => t.id === "sigma/2" && t.status === "done"))', 12000);
+  await sleep(2500);
+  check('a task done while it is off is not sent to the model', asked() === a1 && !(await pending()).includes('sigma/2'), `${asked()} vs ${a1}`);
+  await click('#mem-suggest-toggle');
   await resetUi();
 });
 
