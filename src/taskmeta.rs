@@ -44,7 +44,7 @@ pub struct Closing {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RepoInfo {
     pub name: String,
-    /// Short key used in task ids (`APC` for `apicatalog`); `""` when unknown.
+    /// Short key used in task ids (`APC` for `apicache`); `""` when unknown.
     pub key: String,
     /// Folder of the repository; `""` when unknown.
     pub root: String,
@@ -265,10 +265,10 @@ mod tests {
     #[test]
     fn tolerates_missing_and_odd_fields() {
         let dir = data_with(&[(
-            "tasks/apicatalog/5/task.json",
+            "tasks/apicache/5/task.json",
             r#"{"agent":"claude","settings":null,"exitedAt":null,"after":[{"id":"a/1"},3,""]}"#,
         )]);
-        let t = read_task(dir.path(), "apicatalog", 5).unwrap();
+        let t = read_task(dir.path(), "apicache", 5).unwrap();
         assert_eq!(t.app, "claude", "app falls back to agent");
         assert_eq!(t.worker_agent, "");
         assert_eq!(t.exited_at_ms, 0);
@@ -278,11 +278,11 @@ mod tests {
 
     #[test]
     fn missing_or_broken_files_give_none() {
-        let dir = data_with(&[("tasks/apicatalog/5/task.json", "{ broken")]);
-        assert!(read_task(dir.path(), "apicatalog", 5).is_none());
-        assert!(read_task(dir.path(), "apicatalog", 6).is_none());
+        let dir = data_with(&[("tasks/apicache/5/task.json", "{ broken")]);
+        assert!(read_task(dir.path(), "apicache", 5).is_none());
+        assert!(read_task(dir.path(), "apicache", 6).is_none());
         assert!(read_task(dir.path(), "nope", 1).is_none());
-        assert!(read_closing(dir.path(), "apicatalog", 5, 100).is_none());
+        assert!(read_closing(dir.path(), "apicache", 5, 100).is_none());
     }
 
     #[test]
@@ -320,18 +320,18 @@ mod tests {
         let dir = data_with(&[
             (
                 "repos.json",
-                r#"{"apicatalog":"/src/APICatalog","herdr-planner":"/src/hp"}"#,
+                r#"{"apicache":"/src/APICache","herdr-planner":"/src/hp"}"#,
             ),
             (
                 "repo-keys.json",
-                r#"{"upgraded":true,"had":{"APC":"apicatalog","PLN":"herdr-planner","CHT":"chat"}}"#,
+                r#"{"upgraded":true,"had":{"APC":"apicache","PLN":"herdr-planner","CHT":"chat"}}"#,
             ),
         ]);
         let r = repos(dir.path());
         let names: Vec<&str> = r.iter().map(|x| x.name.as_str()).collect();
-        assert_eq!(names, vec!["apicatalog", "chat", "herdr-planner"]);
+        assert_eq!(names, vec!["apicache", "chat", "herdr-planner"]);
         assert_eq!(r[0].key, "APC");
-        assert_eq!(r[0].root, "/src/APICatalog");
+        assert_eq!(r[0].root, "/src/APICache");
         assert_eq!(r[1].root, "", "a repo known only by key has no folder");
         assert_eq!(r[2].key, "PLN");
     }

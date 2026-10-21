@@ -2612,9 +2612,9 @@ esac
     fn the_key_suggestion_follows_the_boards_rule() {
         let none: Vec<String> = Vec::new();
         assert_eq!(suggest_key("herdr-planner", &none), "PLN");
-        assert_eq!(suggest_key("gigam-server", &none), "SRV");
+        assert_eq!(suggest_key("gigabit-server", &none), "SRV");
         assert_eq!(suggest_key("omarchy", &none), "OMR");
-        assert_eq!(suggest_key("apicatalog", &none), "APC");
+        assert_eq!(suggest_key("apicache", &none), "APC");
         assert_eq!(suggest_key("speakr", &none), "SPK");
         assert_eq!(suggest_key("ditis", &none), "DTS");
         assert_eq!(suggest_key("vllm-ansible", &none), "ANS");
@@ -2746,7 +2746,7 @@ exit 1
         let data = s.path().join("data");
         fs::create_dir_all(&data).unwrap();
         let cfg = cfg_for(s.path(), fake_board(s.path(), &data));
-        let repo = s.path().join("gigam-server");
+        let repo = s.path().join("gigabit-server");
         repo_with_commit(&repo);
         git(&[
             "-C",
@@ -2754,16 +2754,16 @@ exit 1
             "remote",
             "add",
             "origin",
-            "https://github.com/o/gigam-server.git",
+            "https://github.com/o/gigabit-server.git",
         ]);
         fs::write(
             data.join("repos.json"),
-            format!("{{\"gigam-server\": \"{}\"}}", repo.display()),
+            format!("{{\"gigabit-server\": \"{}\"}}", repo.display()),
         )
         .unwrap();
         fs::write(
             data.join("repo-keys.json"),
-            r#"{"had":{"SRV":"gigam-server"}}"#,
+            r#"{"had":{"SRV":"gigabit-server"}}"#,
         )
         .unwrap();
         let got = inspect_with(&cfg, &repo.display().to_string(), &nothing_installed())
@@ -2773,11 +2773,11 @@ exit 1
         assert_eq!(got.branch.as_deref(), Some("main"));
         assert_eq!(
             got.origin.as_deref(),
-            Some("https://github.com/o/gigam-server.git")
+            Some("https://github.com/o/gigabit-server.git")
         );
         assert!(got.on_board);
-        assert_eq!(got.board_name.as_deref(), Some("gigam-server"));
-        assert_eq!(got.suggested_name, "gigam-server");
+        assert_eq!(got.board_name.as_deref(), Some("gigabit-server"));
+        assert_eq!(got.suggested_name, "gigabit-server");
         assert_eq!(
             got.suggested_key, "GS",
             "SRV is taken, so the initials are next"
@@ -2802,7 +2802,7 @@ exit 1
         let s = Scratch::new("add-folder");
         let data = s.path().join("data");
         let cfg = cfg_for(s.path(), fake_board(s.path(), &data));
-        let repo = s.path().join("gigam-server");
+        let repo = s.path().join("gigabit-server");
         repo_with_commit(&repo);
         git(&[
             "-C",
@@ -2810,9 +2810,9 @@ exit 1
             "remote",
             "add",
             "origin",
-            "git@gitlab.example.com:group/gigam-server.git",
+            "git@gitlab.example.com:group/gigabit-server.git",
         ]);
-        let mut req = request(Mode::Folder, "gigam-server");
+        let mut req = request(Mode::Folder, "gigabit-server");
         req.path = Some(repo.display().to_string());
         let t = nothing_installed();
         let seen = std::sync::Mutex::new(Vec::<String>::new());
@@ -2837,16 +2837,16 @@ exit 1
         assert!(got.notes.iter().any(|n| n.contains("архиве")));
         assert_eq!(
             got.origin.as_deref(),
-            Some("git@gitlab.example.com:group/gigam-server.git")
+            Some("git@gitlab.example.com:group/gigabit-server.git")
         );
         let log = board_log(s.path());
         assert!(
-            log.contains("add Знакомство с проектом gigam-server --repo"),
+            log.contains("add Знакомство с проектом gigabit-server --repo"),
             "{log}"
         );
         assert!(log.contains("archive GIG-1"), "{log}");
         assert!(
-            log.contains("set merge.pr false --repo gigam-server"),
+            log.contains("set merge.pr false --repo gigabit-server"),
             "{log}"
         );
         let states = seen.lock().unwrap();
