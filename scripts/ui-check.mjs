@@ -968,8 +968,8 @@ section('focus', async () => {
   check('the result offers «Развернуть»', await exists('#closing [data-act="summary-open"]') && (await text('#closing [data-act="summary-open"]')).includes('Развернуть'));
   await click('#closing [data-act="summary-open"]');
   check('«Развернуть» opens the result as a window over the page', await waitFor('!!document.querySelector("#summary")', 4000));
-  const sbox = await evalJs('(() => { const s = document.querySelector("#summary .summary"); const c = document.querySelector("#summary .md"); const sc = document.querySelector("#summary .summary-scroll"); if (!s || !c || !sc) return null; const r = s.getBoundingClientRect(); const cr = c.getBoundingClientRect(); return { w: r.width, h: r.height, cw: cr.width, vw: innerWidth, vh: innerHeight, ov: getComputedStyle(sc).overflowY }; })()');
-  check('the window fills the screen', sbox && sbox.w > sbox.vw * 0.9 && sbox.h > sbox.vh * 0.85, JSON.stringify(sbox));
+  const sbox = await evalJs('(() => { const s = document.querySelector("#summary .summary"); const c = document.querySelector("#summary .md"); const sc = document.querySelector("#summary .summary-scroll"); if (!s || !c || !sc) return null; const r = s.getBoundingClientRect(); const cr = c.getBoundingClientRect(); return { w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom, cw: cr.width, vw: innerWidth, vh: innerHeight, ov: getComputedStyle(sc).overflowY }; })()');
+  check('the window is a centred modal with margins, not edge to edge', sbox && sbox.w < sbox.vw - 100 && sbox.h < sbox.vh - 60 && Math.abs(sbox.l - (sbox.vw - sbox.r)) < 3 && Math.abs(sbox.t - (sbox.vh - sbox.b)) < 3, JSON.stringify(sbox));
   check('the result is a wide column that scrolls', sbox && sbox.cw > 620 && sbox.ov === 'auto', JSON.stringify(sbox));
   check('the whole result is shown, down to its last line', (await text('#summary')).includes('Left for later'));
   check('Markdown lists are rendered as lists', (await evalJs('document.querySelectorAll("#summary .md li").length')) >= 6, String(await evalJs('document.querySelectorAll("#summary .md li").length')));
@@ -980,6 +980,12 @@ section('focus', async () => {
   await waitFor('!!document.querySelector("#summary")', 4000);
   await click('#summary [data-act="summary-close"]');
   check('«Свернуть» closes the expanded result', await waitFor('!document.querySelector("#summary")', 4000));
+  await click('#closing [data-act="summary-open"]');
+  await waitFor('!!document.querySelector("#summary")', 4000);
+  const behind = await evalJs('(() => { const e = document.elementFromPoint(12, 12); return e === document.querySelector("#summary") ? "summary" : (e?.id || e?.className || ""); })()');
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 12, y: 12, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 12, y: 12, button: 'left', clickCount: 1 });
+  check('a click on the background closes the expanded result', behind === 'summary' && await waitFor('!document.querySelector("#summary")', 4000), String(behind));
   await click('#closing [data-act="translate"]');
   check('the translation comes from the server model (the fake claude)', await waitFor('(document.querySelector("#closing").innerText || "").includes("ПЕРЕВОД:")', 12000), (await text('#closing')).slice(0, 100));
   check('the translator ran without tools and the text was not in its arguments', calls('claude.jsonl').some((c) => c.tools_empty === true || c.toolsEmpty === true || JSON.stringify(c).includes('"--tools"')) && !calls('claude.jsonl').some((c) => JSON.stringify(c.argv).includes('implemented')), JSON.stringify(calls('claude.jsonl').at(-1)).slice(0, 200));
@@ -1002,6 +1008,19 @@ section('focus', async () => {
   check('an approval task offers its result to expand', await waitFor('!!document.querySelector("#closing [data-act=\\"summary-open\\"]")', 8000));
   await click('#closing [data-act="summary-open"]');
   check('«Одобрить» and «Всё равно влить» are there by the state', await waitFor('!!document.querySelector("#summary [data-act=\\"approve\\"]")', 4000) && (await text('#summary [data-act="approve"]')).includes('Одобрить') && await exists('#summary [data-act="anyway"]') && (await text('#summary [data-act="anyway"]')).includes('Всё равно'), (await text('#summary .summary-foot')).slice(0, 160));
+  await press('Escape');
+  await waitFor('!document.querySelector("#summary")', 3000);
+  // The description has its own «Развернуть», with the same window and the task's answers.
+  check('the description offers «Развернуть» too', await exists('#focus [data-act="summary-open"][data-part="description"]'));
+  await click('#focus [data-act="summary-open"][data-part="description"]');
+  check('the expanded description is the same window, titled «Описание»', await waitFor('!!document.querySelector("#summary")', 4000) && (await text('#summary header')).includes('Описание') && (await text('#summary')).includes('Тёмная тема для страницы отчётов'), (await text('#summary header')).slice(0, 80));
+  check('the expanded description keeps the task actions', await exists('#summary [data-act="approve"]') && await exists('#summary [data-act="anyway"]'), (await text('#summary .summary-foot')).slice(0, 160));
+  await press('Escape');
+  await waitFor('!document.querySelector("#summary")', 3000);
+  await go('alpha/16');
+  check('a permission task can expand its description', await waitFor('!!document.querySelector("#focus [data-act=\\"summary-open\\"][data-part=\\"description\\"]")', 8000));
+  await click('#focus [data-act="summary-open"][data-part="description"]');
+  check('the window shows what the permission is for, not only its buttons', await waitFor('!!document.querySelector("#summary [data-act=\\"perm-allow\\"]")', 4000) && (await text('#summary .summary-foot')).includes('удалить девять старых веток'), (await text('#summary .summary-foot')).slice(0, 160));
   await press('Escape');
   await waitFor('!document.querySelector("#summary")', 3000);
   await go('alpha/5');

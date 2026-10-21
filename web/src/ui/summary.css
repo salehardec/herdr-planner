@@ -1,6 +1,7 @@
-/* The agent's result on the whole page: a window over the Galaxy, a wide reading column, the actions at the foot. */
-.scrim.summary-scrim{place-items:stretch;padding:0.75rem;z-index:60}
-.summary{position:relative;width:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column;background:var(--pl-panel-solid)}
+/* The result or the description in a centred window over the Galaxy: a wide reading column, actions at the foot.
+   The window keeps a clear margin from the edges (not edge to edge); the background stays clickable to close it. */
+.scrim.summary-scrim{place-items:center;padding:1.5rem;z-index:60}
+.summary{position:relative;width:min(72rem,calc(100vw - 6rem));height:min(50rem,calc(100vh - 5rem));max-width:calc(100vw - 3rem);max-height:calc(100vh - 3rem);overflow:hidden;display:flex;flex-direction:column;background:var(--pl-panel-solid);box-shadow:0 1.5rem 4rem rgba(0,0,0,.45)}
 .summary>header{flex:none;gap:0.625rem}
 .summary>header .sh-title{display:flex;align-items:center;gap:0.4375rem;min-width:0;flex-wrap:wrap}
 .summary>header .sh-title b{font-size:0.8125rem;text-transform:none;letter-spacing:0}
@@ -30,6 +31,7 @@
 .md a{color:var(--pl-accent-ink)}
 .md hr{border:0;border-top:1px solid var(--pl-line);margin:0.75rem 0}
 
-:root.bp900 .scrim.summary-scrim{padding:0.375rem}
+:root.bp900 .scrim.summary-scrim{padding:0.75rem}
+:root.bp900 .summary{width:calc(100vw - 1.5rem);height:calc(100vh - 1.5rem);max-width:none;max-height:none}
 :root.bp900 .summary .summary-scroll{padding:0.75rem 0.75rem 1rem}
 :root.bp900 .summary .summary-foot{padding:0.5rem 0.75rem;max-height:50vh}

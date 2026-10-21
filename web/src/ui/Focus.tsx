@@ -108,13 +108,13 @@ function TaskFocus(props: { task: Task }): JSX.Element {
 
       {(task.status === 'done' || cl?.text) && (
         <section class="closing" id="closing">
-          <div class="closing-hd">
+          <div class="block-hd">
             <h3>{t('focus.closing')}</h3>
             {cl?.text && (
               <button
-                class="btn sm" type="button" data-act="summary-open" data-id={task.id}
+                class="btn sm" type="button" data-act="summary-open" data-part="closing" data-id={task.id}
                 aria-label={t('focus.expand')}
-                onClick={() => { addDialogs.summary.value = { task: task.id, galaxy: galaxyId.value }; }}
+                onClick={() => { addDialogs.summary.value = { task: task.id, galaxy: galaxyId.value, part: 'closing' }; }}
               ><Gl n="expand" />{t('focus.expand')}</button>
             )}
           </div>
@@ -135,7 +135,14 @@ function TaskFocus(props: { task: Task }): JSX.Element {
 
       {task.description && (
         <section>
-          <h3>{t('focus.description')}</h3>
+          <div class="block-hd">
+            <h3>{t('focus.description')}</h3>
+            <button
+              class="btn sm" type="button" data-act="summary-open" data-part="description" data-id={task.id}
+              aria-label={t('focus.expand')}
+              onClick={() => { addDialogs.summary.value = { task: task.id, galaxy: galaxyId.value, part: 'description' }; }}
+            ><Gl n="expand" />{t('focus.expand')}</button>
+          </div>
           <div class="desc"><Translatable text={task.description} /></div>
         </section>
       )}

@@ -162,6 +162,17 @@ export function RequestActions(props: { task: Task; input?: string; galaxy?: str
   );
 }
 
+/** What the task asks, in the words of the board: the title of the request and its message. */
+export function RequestHead(props: { task: Task }): JSX.Element {
+  const task = props.task;
+  return (
+    <>
+      <div class="rh"><Gl n={task.status} />{requestTitle(requestType(task))}</div>
+      <p class="full"><Translatable text={task.msg || task.board_label} /></p>
+    </>
+  );
+}
+
 /** What the task asks of the human, with the answers that fit it. */
 export function RequestBlock(props: { task: Task; input?: string }): JSX.Element | null {
   const task = props.task;
@@ -170,8 +181,7 @@ export function RequestBlock(props: { task: Task; input?: string }): JSX.Element
   if (!attention) return null;
   return (
     <div class={`req s-${task.status}`} data-type={type}>
-      <div class="rh"><Gl n={task.status} />{requestTitle(type)}</div>
-      <p class="full"><Translatable text={task.msg || task.board_label} /></p>
+      <RequestHead task={task} />
       <RequestActions task={task} input={props.input} />
     </div>
   );
