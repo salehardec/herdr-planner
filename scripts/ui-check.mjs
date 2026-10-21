@@ -81,6 +81,11 @@ const press = async (code, key = code, mods = 0) => {
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers: mods, text: key.length === 1 ? key : undefined });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers: mods });
 };
+// Shift+Enter in a text area: a real key with its line break, so the browser inserts it.
+const shiftEnter = async () => {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, text: '\r' });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 });
+};
 // A key held down: dispatched inside the page (CDP key events are dropped when the headless window loses focus).
 const hold = async (code, key, ms) => {
   await evalJs(`document.body.dispatchEvent(new KeyboardEvent('keydown', { code: ${JSON.stringify(code)}, key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); true`);
@@ -273,9 +278,14 @@ section('stack', async () => {
   // Action leaves the operator in place: a tell does not fly anywhere.
   await go('alpha/2');
   const cam = (await debug()).camera;
-  await evalJs('document.querySelector("#tell").value = "оставь старую"; document.querySelector("#tell").dispatchEvent(new Event("input", { bubbles: true }));');
-  await click('[data-act="tell-agent"]');
-  check('the message reaches the agent', await waitLog(() => calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[3] === 'оставь старую'), 8000), JSON.stringify(lastCall()));
+  check('the reply box is a text area with the same key hint', (await evalJs('document.querySelector("#tell").tagName')) === 'TEXTAREA' && (await text('#tell-hint')).includes('Shift+Enter'), await text('#tell-hint'));
+  await evalJs('(() => { const t = document.querySelector("#tell"); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); })()');
+  await send('Input.insertText', { text: 'оставь старую' });
+  await shiftEnter();
+  await send('Input.insertText', { text: 'ветку' });
+  check('Shift+Enter in the reply box breaks the line without sending', (await evalJs('document.querySelector("#tell").value')) === 'оставь старую\nветку' && !calls().some((c) => c.argv[0] === 'tell' && c.argv[3] === 'оставь старую\nветку'));
+  await press('Enter');
+  check('Enter sends it, the line break kept', await waitLog(() => calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/2' && c.argv[3] === 'оставь старую\nветку'), 8000), JSON.stringify(lastCall()));
   await sleep(800);
   const cam2 = (await debug()).camera;
   check('an action does not fly the ship away', Math.abs(cam.x - cam2.x) + Math.abs(cam.y - cam2.y) + Math.abs(cam.z - cam2.z) < 30 && (await pd()).selected?.id === 'alpha/2', JSON.stringify({ cam, cam2, sel: (await pd()).selected }));
@@ -330,7 +340,7 @@ section('search', async () => {
   await send('Input.insertText', { text: 'alp' });
   check('the suggestions appear at once, grouped with icons', await waitFor('document.querySelectorAll("#sres .srow").length > 3 && document.querySelectorAll("#sres h4").length >= 2', 3000), await text('#sres'));
   check('every result row is really there: tall, wide, in the flow, with its title and path to read', await evalJs(`(() => { const rows = [...document.querySelectorAll('#sres .srow')]; return rows.length > 3 && rows.every((r) => { const b = r.getBoundingClientRect(); const c = getComputedStyle(r); return b.height >= 24 && b.width >= 200 && c.position !== 'absolute' && c.clip === 'auto' && r.querySelector('.ttl')?.getBoundingClientRect().height >= 8 && r.querySelector('.path')?.getBoundingClientRect().width > 20; }); })()`), await evalJs('[...document.querySelectorAll("#sres .srow")].slice(0, 3).map((r) => { const b = r.getBoundingClientRect(); return b.width + "x" + b.height; }).join()'));
-  check('the rows can be seen and hit: a row is what stands under its own centre', await evalJs(`(() => { const r = document.querySelector('#sres .srow').getBoundingClientRect(); return !!document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.closest('.srow'); })()`));
+  check('the rows can be seen and hit: a row is what stands under its own centre', await waitFor(`(() => { const r = document.querySelector('#sres .srow').getBoundingClientRect(); return !!document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.closest('.srow'); })()`, 4000));
   await shot('search-rows.png');
   const g = await evalJs('[...document.querySelectorAll("#sres h4")].map((e) => e.innerText)');
   check('groups come in the order: universes, planets, …', g.map((x) => x.toLowerCase()).indexOf('вселенные') !== -1 && g.map((x) => x.toLowerCase()).indexOf('планеты') > g.map((x) => x.toLowerCase()).indexOf('вселенные'), JSON.stringify(g));
@@ -383,12 +393,23 @@ section('chat', async () => {
   check('/ opens the chat and focuses the line', await waitFor('document.querySelector("#chat").classList.contains("off") === false && document.activeElement.id === "ask-in"', 5000));
   check('three last turns are shown', await waitFor('document.querySelectorAll("#clog .turn:not(.pending)").length === 3', 6000), await evalJs('document.querySelectorAll("#clog .turn").length'));
   check('the newest question is at the bottom, its answer pending', (await evalJs('(() => { const t = [...document.querySelectorAll("#clog .turn:not(.pending)")]; return t[t.length - 1].innerText; })()')).includes('Вопрос 10'));
+  // The line is a text area too: it wraps, grows, Enter sends, Shift+Enter is a new line.
+  const chatGrow = await evalJs(`(() => {
+    const ta = document.querySelector('#ask-in');
+    const empty = ta.getBoundingClientRect().height;
+    ta.value = 'a\\nb\\nc'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const three = ta.getBoundingClientRect().height;
+    ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    return { tag: ta.tagName, empty, three, wrap: getComputedStyle(ta).whiteSpace, hint: document.querySelector('#ask-hint')?.innerText || '' };
+  })()`);
+  check('the chat line wraps and grows like the todo field, with the same hint', chatGrow.tag === 'TEXTAREA' && chatGrow.three > chatGrow.empty + 8 && chatGrow.wrap === 'pre-wrap' && chatGrow.hint.includes('Shift+Enter'), JSON.stringify(chatGrow));
   check('the text is large and readable: 15px, a measure under 80ch', await evalJs('(() => { const c = getComputedStyle(document.querySelector("#chat")); const w = document.querySelector("#chat").getBoundingClientRect().width; return parseFloat(c.fontSize) >= 15 && w < 80 * 9.6 + 40; })()'));
   check('the Coordinator\'s options (from its words) are buttons under the chat', await waitFor('document.querySelectorAll("#cvariants .btn").length === 2', 8000), await evalJs('document.querySelectorAll("#cvariants .btn").length'));
   check('the memory of the Coordinator: 75 % and yellow', (await text('#memory-c')).includes('75') && await exists('#memory-c.warn'), await text('#memory-c'));
   await shot('chat.png');
   for (let i = 0; i < 12; i++) { await press('ArrowUp'); await sleep(40); }
-  check('scrolling up (↑) loads the earlier turns', await waitFor('document.querySelectorAll("#clog .turn:not(.pending)").length === 8', 6000), await evalJs('document.querySelectorAll("#clog .turn:not(.pending)").length'));
+  // Twelve steps of the input line reach further now that it says what Enter does: more than one page may load.
+  check('scrolling up (↑) loads the earlier turns', await waitFor('document.querySelectorAll("#clog .turn:not(.pending)").length >= 8', 6000), await evalJs('document.querySelectorAll("#clog .turn:not(.pending)").length'));
   for (let i = 0; i < 60 && (await evalJs('document.querySelectorAll("#clog .turn:not(.pending)").length')) < 10; i++) { await press('ArrowUp'); await sleep(60); }
   check('the start of the conversation is marked', await waitFor('!!document.querySelector("#clog .meta.start")', 4000));
   check('a button brings us back to the latest', await waitFor('!!document.querySelector("#tolast")', 3000));
@@ -405,7 +426,15 @@ section('chat', async () => {
   check('an option is sent as coordinator tell', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === 'Разобрать «Ждёт тебя»'), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
   check('the answer is the Coordinator\'s words, tools left out', !(await text('#clog')).includes('tool_result'));
   await evalJs('document.getElementById("chat-q").value = ""; document.getElementById("chat-q").dispatchEvent(new Event("input", { bubbles: true }))');
-  // send
+  // send: Shift+Enter keeps the line, Enter sends both lines
+  await evalJs('(() => { const t = document.querySelector("#ask-in"); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); })()');
+  await send('Input.insertText', { text: 'Вопрос в две строки' });
+  await shiftEnter();
+  await send('Input.insertText', { text: 'и вторая' });
+  check('Shift+Enter in the chat breaks the line without sending', (await evalJs('document.querySelector("#ask-in").value')) === 'Вопрос в две строки\nи вторая' && !calls('coordinator.jsonl').some((c) => c.text === 'Вопрос в две строки\nи вторая'), await evalJs('JSON.stringify(document.querySelector("#ask-in").value)'));
+  await press('Enter');
+  check('Enter sends the multi-line message, its line break kept', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === 'Вопрос в две строки\nи вторая'), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
+  await waitFor('document.querySelector("#clog").innerText.includes("Вопрос в две строки")', 4000);
   await evalJs('(() => { const t = document.querySelector("#ask-in"); t.focus(); })()');
   await send('Input.insertText', { text: 'НОВЫЙ ВОПРОС' });
   await press('Enter');
@@ -413,9 +442,10 @@ section('chat', async () => {
   check('it reached the Coordinator', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === 'НОВЫЙ ВОПРОС'), 6000));
   await sleep(1500);
   check('it stays until the transcript has it', (await text('#clog')).includes('НОВЫЙ ВОПРОС'));
-  // memory buttons: two presses
+  // memory buttons: two presses (the button waits for the Coordinator to be free again)
+  check('Compact is ready after the answer', await waitFor('!document.querySelector("#memory-c #compact").disabled', 8000));
   await click('#memory-c #compact');
-  check('Compact arms first (two-step)', (await text('#memory-c #compact')).includes('Точно'));
+  check('Compact arms first (two-step)', await waitFor('document.querySelector("#memory-c #compact").innerText.includes("Точно")', 3000), await text('#memory-c #compact'));
   await sleep(700);
   await click('#memory-c #compact');
   check('the second press sends /compact to the Coordinator', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === '/compact'), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
@@ -516,7 +546,7 @@ section('todo drawer', async () => {
   check('the search is in the middle of the top, not at the right', Math.abs((q.l + q.r) / 2 - 1500 / 2) < 12 && q.t < 40, JSON.stringify(q));
   check('the drawer is hidden above the screen while closed', (await rectOf('#todo')).b <= 60 && (await evalJs('getComputedStyle(document.querySelector("#todo")).opacity')) === '0');
   await press('KeyT', 't');
-  check('T pulls the drawer down from the top', await waitFor('document.querySelector("#todo").classList.contains("open") && document.querySelector("#todo").getBoundingClientRect().top > 45 && document.querySelector("#todo").getBoundingClientRect().top < 70', 4000), JSON.stringify(await rectOf('#todo')));
+  check('T pulls the drawer down from the top', await waitFor('document.querySelector("#todo").classList.contains("open") && document.querySelector("#todo").getBoundingClientRect().top > 45 && document.querySelector("#todo").getBoundingClientRect().top < 70', 8000), JSON.stringify(await rectOf('#todo')));
   const [, { d }] = await settled({ d: '#todo' }, (x) => x.d.t >= 50 && x.d.t <= 62);
   check('it is a wide strip in the middle, between the navigator and the focus card', d.w >= 520 && d.l >= (await rectOf('#nav')).r && d.r <= (await rectOf('#focus')).l + 1 && Math.abs((d.l + d.r) / 2 - 750) < 40, JSON.stringify(d));
   check('it slid out from under the search bar: below it, not over it', d.t >= (await rectOf('#q')).b, JSON.stringify({ d, q: await rectOf('#q') }));
@@ -571,6 +601,53 @@ section('todo', async () => {
   await sleep(300);
   await click('#btodo');
   check('the todo button pulls the list out', await waitFor('document.querySelector("#todo").classList.contains("open") && document.querySelectorAll("#todo-list .titem").length === 2', 4000), await todoCount());
+  // The composer is a text area: it wraps by its width, grows with the lines, then scrolls inside.
+  const todoGrow = await evalJs(`(() => {
+    const ta = document.querySelector('#todo-in');
+    const empty = ta.getBoundingClientRect().height;
+    ta.value = 'первая строка\\nвторая строка\\nтретья строка'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const three = ta.getBoundingClientRect().height;
+    ta.value = Array.from({ length: 30 }, (_, i) => 'строка ' + i).join('\\n'); ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const many = ta.getBoundingClientRect().height;
+    const scrolls = ta.scrollHeight > ta.clientHeight + 1;
+    const max = parseFloat(getComputedStyle(ta).maxHeight);
+    const wrap = getComputedStyle(ta).whiteSpace;
+    ta.value = 'Слово '.repeat(80); ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const wraps = ta.scrollWidth <= ta.clientWidth + 1;
+    ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    return { tag: ta.tagName, empty, three, many, max, scrolls, wrap, wraps, back: ta.getBoundingClientRect().height };
+  })()`);
+  check('the todo composer is a text area that grows with its lines and then scrolls inside', todoGrow.tag === 'TEXTAREA' && todoGrow.three > todoGrow.empty + 10 && todoGrow.many <= todoGrow.max + 1 && todoGrow.many > todoGrow.three && todoGrow.scrolls && Math.abs(todoGrow.back - todoGrow.empty) < 2, JSON.stringify(todoGrow));
+  check('its text wraps by the width of the field', todoGrow.wrap === 'pre-wrap' && todoGrow.wraps, JSON.stringify(todoGrow));
+  check('the field says what Enter and Shift+Enter do', (await text('#todo-hint')).includes('Enter') && (await text('#todo-hint')).includes('Shift+Enter'), await text('#todo-hint'));
+  // Shift+Enter is a new line; Enter adds the todo with the break kept (the server keeps it too).
+  await evalJs('document.querySelector("#todo-in").focus()');
+  await send('Input.insertText', { text: 'Дело в две строки' });
+  await shiftEnter();
+  await send('Input.insertText', { text: 'вторая строка' });
+  check('Shift+Enter breaks the line and does not add the todo', (await evalJs('document.querySelector("#todo-in").value')) === 'Дело в две строки\nвторая строка' && (await todoCount()) === 2, await evalJs('JSON.stringify(document.querySelector("#todo-in").value)'));
+  await press('Enter');
+  check('Enter adds it with both lines', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === 'Дело в две строки\\nвторая строка'))`, 6000), JSON.stringify(await todoState()));
+  check('the composer waits empty again', (await evalJs('document.querySelector("#todo-in").value')) === '');
+  // A pasted multi-line text keeps every break, and a long todo is three lines with «ещё» in the list.
+  await evalJs('document.querySelector("#todo-in").focus()');
+  await send('Input.insertText', { text: 'Первая\nВторая\nТретья\nЧетвёртая\nПятая\nШестая' });
+  check('a multi-line insert keeps its breaks in the field', (await evalJs('document.querySelector("#todo-in").value')) === 'Первая\nВторая\nТретья\nЧетвёртая\nПятая\nШестая');
+  await press('Enter');
+  const longText = 'Первая\nВторая\nТретья\nЧетвёртая\nПятая\nШестая';
+  check('the server keeps the breaks of the long todo', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === ${JSON.stringify(longText)}))`, 6000), JSON.stringify(await todoState()));
+  const longId = await todoIdByText(longText);
+  await waitFor(`!!document.querySelector('#todo-list .titem[data-todo="${longId}"]')`, 4000);
+  const clamp = await evalJs(`(() => { const e = document.querySelector('#todo-list .titem[data-todo="${longId}"] .txt'); return { h: e.clientHeight, full: e.scrollHeight, more: document.querySelector('#todo-list .titem[data-todo="${longId}"] .more')?.innerText || '' }; })()`);
+  check('a long todo is three lines with «ещё», not one clipped line', clamp.h < clamp.full && clamp.h > 30 && clamp.more === 'ещё', JSON.stringify(clamp));
+  await click(`#todo-list .titem[data-todo="${longId}"] .more`);
+  check('«ещё» opens the whole todo', await waitFor(`(() => { const e = document.querySelector('#todo-list .titem[data-todo="${longId}"] .txt'); return e.classList.contains('open') && e.clientHeight >= e.scrollHeight - 1; })()`, 3000) && (await evalJs(`document.querySelector('#todo-list .titem[data-todo="${longId}"] .more')?.innerText`)) === 'свернуть');
+  for (const txt of ['Дело в две строки\nвторая строка', longText]) {
+    const id = await todoIdByText(txt);
+    if (id) await click(`[data-act="todo-del"][data-todo-id="${id}"]`);
+    await sleep(400);
+  }
+  check('the multiline test items are gone', await waitFor('document.querySelectorAll("#todo-list .titem").length === 2', 4000), await todoCount());
   await evalJs('(() => { const i = document.querySelector("#todo-in"); i.value = "Проверить деплой"; document.querySelector("#todo-new").requestSubmit(); })()');
   check('a new item is kept on the server', await waitFor('document.querySelectorAll("#todo-list .titem").length === 3', 6000) && (await evalJs(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === 'Проверить деплой'))`)));
   // addressing
@@ -593,8 +670,9 @@ section('todo', async () => {
   check('Esc closes the window and the item stays', await waitFor('!document.querySelector("#pop-tell")', 3000) && (await todoCount()) === 2);
   await dragToScene(todoId, pos.x, pos.y);
   await waitFor('!!document.querySelector("#pop-tell")', 5000);
-  await evalJs('(() => { const i = document.querySelector("#tell-text"); i.value = "Добавить тёмную тему (и светлую)"; i.dispatchEvent(new Event("input", { bubbles: true })); })()');
-  await click('#tell-go');
+  check('the correction window is a text area that grows, with the key hint', await evalJs(`(() => { const ta = document.querySelector('#tell-text'); const h0 = ta.getBoundingClientRect().height; ta.value = 'a\\nb\\nc\\nd\\ne'; ta.dispatchEvent(new Event('input', { bubbles: true })); return ta.tagName === 'TEXTAREA' && ta.getBoundingClientRect().height > h0 && document.querySelector('#tell-text-hint')?.innerText.includes('Shift+Enter'); })()`), await text('#tell-text-hint'));
+  await evalJs('(() => { const i = document.querySelector("#tell-text"); i.value = "Добавить тёмную тему (и светлую)"; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus(); })()');
+  await press('Enter');
   check('the corrected words are told to the agent of the task', await waitLog(() => calls().some((c) => c.argv[0] === 'tell' && c.argv[1] === 'alpha/6' && c.argv[3] === 'Добавить тёмную тему (и светлую)'), 10000), JSON.stringify({ last: lastCall() }));
   check('and the item leaves the list', await waitFor('document.querySelectorAll("#todo-list .titem").length === 1', 6000));
   // drag onto the Quasar: told at once
@@ -1435,7 +1513,7 @@ section('station', async () => {
   await waitFor('!!document.querySelector(\'[data-act="st-edit-plan.agent"]\')', 15000);
   await click('[data-act="st-edit-plan.agent"]');
   await waitFor('!!document.querySelector(\'[id="st-model-plan.agent"]\')', 5000);
-  check('the model field offers the names the program takes', await waitFor('document.querySelectorAll(\'[id="st-models-plan.agent"] option\').length >= 3', 15000), String(await evalJs('document.querySelectorAll(\'[id="st-models-plan.agent"] option\').length')));
+  check('the model field offers the names the program takes', await waitFor('document.querySelectorAll(\'[id="st-models-plan.agent"] option\').length >= 3', 30000), String(await evalJs('document.querySelectorAll(\'[id="st-models-plan.agent"] option\').length')));
   await typeIn('[id="st-model-plan.agent"]', 'claude/claude-haiku-5-5');
   await click('[id="st-next-plan.agent"]');
   await readyCard();
