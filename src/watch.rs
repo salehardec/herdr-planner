@@ -78,9 +78,14 @@ pub fn start(app: Shared) -> Option<Guard> {
         let mut board = false;
         let mut chat = false;
         let mut instructions = false;
+        let mut memory = false;
         for e in events {
             match classify(&e.path, &chat2, &theme2) {
                 Some(Kind::Instructions) => instructions = true,
+                Some(Kind::Memory) => {
+                    memory = true;
+                    board = true;
+                }
                 Some(Kind::Chat) => {
                     chat = true;
                     board = true;
@@ -93,6 +98,14 @@ pub fn start(app: Shared) -> Option<Guard> {
             app2.bus.send("chat", "1".into());
             let app3 = app2.clone();
             handle.spawn(async move { crate::app::index_chat(&app3).await });
+        }
+        if memory {
+            // a file put in by hand (or by an agent): its table of contents and the search index follow at once
+            let app3 = app2.clone();
+            handle.spawn(async move {
+                crate::memory_api::reindex_stores(&app3).await;
+                crate::app::index_snapshot(&app3).await;
+            });
         }
         if instructions {
             let app3 = app2.clone();

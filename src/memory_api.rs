@@ -389,9 +389,14 @@ pub async fn ensure_connected(app: &Shared) {
         return;
     }
     LAST.store(now, Ordering::Relaxed);
+    reindex_stores(app).await;
+}
+
+/// The tables of contents that an agent's hand-written files left behind: the Galaxy's, and every universe's that has
+/// one. The file watcher calls this at once when a memory file changes; the refresh loop only now and then.
+pub async fn reindex_stores(app: &Shared) {
     let cfg = app.cfg.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        // the Galaxy's own index: an agent that added a file by hand leaves MEMORY.md behind
         memory::galaxy_store(&cfg).reindex();
         for r in memory::universes(&cfg) {
             if taskmeta::valid_repo(&r.name) {
