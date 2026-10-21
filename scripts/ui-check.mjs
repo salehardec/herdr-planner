@@ -1495,7 +1495,7 @@ section('memory suggestions', async () => {
   await typeIn('#mem-universe .mm-sug textarea', 'ALP-4: тема не хранится в базе — только localStorage и системная настройка.');
   await click('#mem-universe [data-act="mem-sug-accept"]');
   check('keeping it writes the edited lines into docs/memory/ of the universe, with the task as the source', await waitLog(() => filesIn(alphaMem).some((f) => { const t = readFile(join(alphaMem, f)); return t.includes('source: task alpha/4') && t.includes('только localStorage'); }) && filesIn(alphaMem).filter((f) => readFile(join(alphaMem, f)).includes('source: task alpha/4')).length === 2, 10000), filesIn(alphaMem).join(','));
-  check('and the suggestion is gone', await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => !s.memory_suggestions.some((m) => m.task === "alpha/4"))', 8000) && !(await exists('.mm-sug')));
+  check('and the suggestion is gone', await waitFor('fetch("/api/state").then((r) => r.json()).then((s) => !s.memory_suggestions.some((m) => m.task === "alpha/4"))', 8000) && await waitFor('!document.querySelector(".mm-sug")', 8000));
   await post('/api/refresh', {});
   await sleep(1500);
   check('it is not asked again for the same task', asked() === a0 + 1);
