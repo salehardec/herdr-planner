@@ -5,8 +5,11 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 export function fitText(el: HTMLTextAreaElement | null): void {
   if (!el) return;
   el.style.height = 'auto';
-  const max = parseFloat(getComputedStyle(el).maxHeight);
-  const h = el.scrollHeight;
+  const style = getComputedStyle(el);
+  const max = parseFloat(style.maxHeight);
+  // `scrollHeight` leaves the border out, while `box-sizing: border-box` counts it in the height.
+  const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+  const h = el.scrollHeight + border;
   el.style.height = `${Number.isFinite(max) ? Math.min(h, max) : h}px`;
 }
 

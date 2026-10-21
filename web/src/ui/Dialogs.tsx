@@ -42,7 +42,7 @@ function DraftFields(props: { prefix: string; onSend: () => void; hint: string }
     <>
       <label>{t('todo.popText')}
         <AutoTextarea
-          class="field" id={`${props.prefix}-text`} maxLength={400} value={editText.value}
+          class="field" id={`${props.prefix}-text`} value={editText.value}
           onInput={(e) => { editText.value = (e.target as HTMLTextAreaElement).value; }} onSend={props.onSend}
         />
         <span class="hint keyhint" id={`${props.prefix}-text-hint`}>{props.hint}</span>

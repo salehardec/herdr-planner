@@ -33,6 +33,39 @@ function Shots(props: { list: { id: string; name: string; mime?: string }[] }): 
 
 const todoOver = signal(false);
 
+/**
+ * Where the caret is in the wrapped text: on the first or on the last visual line. A paragraph without
+ * line breaks may still take several lines, so the line breaks alone do not answer this.
+ */
+function caretLines(ta: HTMLTextAreaElement): { first: boolean; last: boolean } {
+  const cs = getComputedStyle(ta);
+  const mirror = document.createElement('div');
+  mirror.setAttribute('aria-hidden', 'true');
+  mirror.style.cssText = 'position:absolute;visibility:hidden;left:-100000px;top:0;height:auto;margin:0;border:0;box-sizing:border-box;overflow:visible;';
+  mirror.style.width = `${ta.clientWidth}px`;
+  for (const p of [
+    'font', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'line-height',
+    'text-transform', 'word-spacing', 'tab-size', 'padding-top', 'padding-right', 'padding-bottom',
+    'padding-left', 'white-space', 'overflow-wrap', 'word-break', 'direction',
+  ]) mirror.style.setProperty(p, cs.getPropertyValue(p));
+  mirror.textContent = ta.value.slice(0, ta.selectionStart);
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const box = mirror.getBoundingClientRect();
+  const at = marker.getBoundingClientRect();
+  const padTop = parseFloat(cs.paddingTop) || 0;
+  const padBottom = parseFloat(cs.paddingBottom) || 0;
+  const line = parseFloat(cs.lineHeight) || at.height || 16;
+  // The marker's rect is the glyph, not the line box: take half of the line's leading off.
+  const lineTop = at.top - Math.max(0, (line - at.height) / 2);
+  const first = lineTop <= box.top + padTop + 1;
+  const last = lineTop >= box.top + mirror.scrollHeight - padBottom - line - 1;
+  mirror.remove();
+  return { first, last };
+}
+
 function Turn(props: { turn: TurnData; hit: boolean; onReuse: (q: string) => void }): JSX.Element {
   const tn = props.turn;
   const long = tn.a.length > 520 || tn.a.split('\n').length > 11;
@@ -138,15 +171,14 @@ export function Chat(): JSX.Element {
     if (e.key === 'Escape') { ta.value = ''; fitText(ta); draftTodos.value = []; ta.blur(); chatBack(); e.stopPropagation(); return; }
     const log = logRef.current;
     if (!log || !showTurns) return;
-    const caret = ta.selectionStart;
-    const firstRow = !ta.value.slice(0, caret).includes('\n');
-    const lastRow = !ta.value.slice(ta.selectionEnd).includes('\n');
+    if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) return;
+    const edge = ta.selectionStart === ta.selectionEnd ? caretLines(ta) : { first: false, last: false };
     const step = e.key === 'PageUp' || e.key === 'PageDown' ? log.clientHeight * 0.85 : 70;
-    if ((e.key === 'ArrowUp' && firstRow) || e.key === 'PageUp') {
+    if ((e.key === 'ArrowUp' && edge.first) || (e.key === 'PageUp' && edge.first)) {
       e.preventDefault();
       stuck.value = false;
       if (log.scrollTop <= 1) void older(); else log.scrollTop -= step;
-    } else if ((e.key === 'ArrowDown' && lastRow) || e.key === 'PageDown') {
+    } else if ((e.key === 'ArrowDown' && edge.last) || (e.key === 'PageDown' && edge.last)) {
       e.preventDefault();
       log.scrollTop += step;
     }

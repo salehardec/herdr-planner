@@ -426,6 +426,17 @@ section('chat', async () => {
   check('an option is sent as coordinator tell', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === 'Разобрать «Ждёт тебя»'), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
   check('the answer is the Coordinator\'s words, tools left out', !(await text('#clog')).includes('tool_result'));
   await evalJs('document.getElementById("chat-q").value = ""; document.getElementById("chat-q").dispatchEvent(new Event("input", { bubbles: true }))');
+  // A wrapped paragraph is several visual lines: ArrowUp moves the caret there, and only from the first line scrolls the history.
+  const wrapped = await evalJs(`(() => {
+    const ta = document.querySelector('#ask-in'); const log = document.querySelector('#clog');
+    ta.value = 'Слово '.repeat(88); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    return { start: ta.selectionStart, top: log.scrollTop, lines: ta.getBoundingClientRect().height };
+  })()`);
+  await press('ArrowUp');
+  const afterUp = await evalJs('(() => { const ta = document.querySelector("#ask-in"); return { start: ta.selectionStart, top: document.querySelector("#clog").scrollTop }; })()');
+  check('ArrowUp inside a wrapped paragraph moves the caret, not the history', afterUp.start < wrapped.start && afterUp.top === wrapped.top && wrapped.lines > 60, JSON.stringify({ wrapped, afterUp }));
+  await evalJs('(() => { const t = document.querySelector("#ask-in"); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); })()');
   // send: Shift+Enter keeps the line, Enter sends both lines
   await evalJs('(() => { const t = document.querySelector("#ask-in"); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); })()');
   await send('Input.insertText', { text: 'Вопрос в две строки' });
@@ -435,6 +446,8 @@ section('chat', async () => {
   await press('Enter');
   check('Enter sends the multi-line message, its line break kept', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === 'Вопрос в две строки\nи вторая'), 8000), JSON.stringify(lastCall('coordinator.jsonl')));
   await waitFor('document.querySelector("#clog").innerText.includes("Вопрос в две строки")', 4000);
+  // One send at a time: a message typed while the previous one is still in flight would be erased by its completion.
+  check('the first message is sent and the line is clear before the next', await waitFor('document.querySelector("#ask-in").value === "" && !document.querySelector("#send").disabled', 10000));
   await evalJs('(() => { const t = document.querySelector("#ask-in"); t.focus(); })()');
   await send('Input.insertText', { text: 'НОВЫЙ ВОПРОС' });
   await press('Enter');
@@ -491,6 +504,15 @@ section('chat', async () => {
   const imagePaths = imageTell.text.split('\n').filter((l) => l.startsWith(join(fixture, 'state', 'herdr-planner', 'attachments') + '/'));
   check('the Coordinator message carries both absolute image paths', imageTell.text.includes('вот скриншоты') && imagePaths.length === 2, imageTell.text.replace(/\n/g, ' | '));
   check('the image files exist and are PNG', imagePaths.length === 2 && imagePaths.every((p) => existsSync(p) && readFileSync(p).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))));
+  // Long texts are the point: a 5 000-character log goes through, and over 100 000 is refused in words.
+  const logText = `ЖУРНАЛ-ДЛИННЫЙ ${'строка лога '.repeat(420)}`.trim();
+  await evalJs('document.querySelector("#ask-in").focus()');
+  await send('Input.insertText', { text: logText });
+  await press('Enter');
+  check('a 5 000-character chat message is sent, not refused', await waitLog(() => calls('coordinator.jsonl').some((c) => c.text === logText), 12000), JSON.stringify(lastCall('coordinator.jsonl')).slice(0, 200));
+  check('the line is clear after the long message', await waitFor('document.querySelector("#ask-in").value === "" && !document.querySelector("#send").disabled', 10000));
+  const tooLong = await evalJs(`fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'z'.repeat(100001) }) }).then(async (r) => [r.status, (await r.json()).error])`);
+  check('a chat message over 100 000 is refused with a clear message, not cut', tooLong[0] === 400 && tooLong[1].includes('100000'), JSON.stringify(tooLong));
   await press('Escape');
 });
 
@@ -638,16 +660,33 @@ section('todo', async () => {
   check('the server keeps the breaks of the long todo', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === ${JSON.stringify(longText)}))`, 6000), JSON.stringify(await todoState()));
   const longId = await todoIdByText(longText);
   await waitFor(`!!document.querySelector('#todo-list .titem[data-todo="${longId}"]')`, 4000);
+  // A pasted text is not silently cut: the field keeps every character and the board keeps them too.
+  const bigText = Array.from({ length: 120 }, () => 'Длинное дело про отчёты').join(' ');
+  await evalJs('document.querySelector("#todo-in").focus()');
+  await send('Input.insertText', { text: bigText });
+  check('a long paste is kept whole in the field', (await evalJs('document.querySelector("#todo-in").value.length')) === bigText.length, `${await evalJs('document.querySelector("#todo-in").value.length')} of ${bigText.length}`);
+  await press('Enter');
+  check('and the board keeps the whole long todo', await waitFor(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === ${JSON.stringify(bigText)}))`, 8000), JSON.stringify(await todoState()));
+  const tooLongTodo = await evalJs(`fetch('/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'todo-add', text: 'x'.repeat(100001) }) }).then(async (r) => [r.status, (await r.json()).error])`);
+  check('a todo over 100 000 is refused with a clear message, not cut', tooLongTodo[0] === 400 && tooLongTodo[1].includes('100000'), JSON.stringify(tooLongTodo));
   const clamp = await evalJs(`(() => { const e = document.querySelector('#todo-list .titem[data-todo="${longId}"] .txt'); return { h: e.clientHeight, full: e.scrollHeight, more: document.querySelector('#todo-list .titem[data-todo="${longId}"] .more')?.innerText || '' }; })()`);
   check('a long todo is three lines with «ещё», not one clipped line', clamp.h < clamp.full && clamp.h > 30 && clamp.more === 'ещё', JSON.stringify(clamp));
   await click(`#todo-list .titem[data-todo="${longId}"] .more`);
   check('«ещё» opens the whole todo', await waitFor(`(() => { const e = document.querySelector('#todo-list .titem[data-todo="${longId}"] .txt'); return e.classList.contains('open') && e.clientHeight >= e.scrollHeight - 1; })()`, 3000) && (await evalJs(`document.querySelector('#todo-list .titem[data-todo="${longId}"] .more')?.innerText`)) === 'свернуть');
-  for (const txt of ['Дело в две строки\nвторая строка', longText]) {
+  for (const txt of ['Дело в две строки\nвторая строка', longText, bigText]) {
     const id = await todoIdByText(txt);
     if (id) await click(`[data-act="todo-del"][data-todo-id="${id}"]`);
     await sleep(400);
   }
   check('the multiline test items are gone', await waitFor('document.querySelectorAll("#todo-list .titem").length === 2', 4000), await todoCount());
+  // A refused save keeps the editor and the typed words: nothing is silently lost.
+  await clearToasts();
+  const editId = await evalJs('document.querySelector("#todo-list .titem").dataset.todo');
+  await evalJs(`document.querySelector('[data-todo-text="${editId}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); true`);
+  await evalJs(`(() => { const i = document.querySelector('#todo-list .edit'); i.value = 'x'.repeat(100001); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  check('an over-long edit is refused and stays in the editor with its words', await waitFor('document.querySelector("#toasts")?.innerText.includes("дело длиннее 100000")', 5000) && await evalJs('document.querySelector("#todo-list .edit")?.value.length === 100001'), await text('#toasts'));
+  await evalJs('document.querySelector("#todo-list .edit")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true');
+  check('Esc leaves the editor without changing the item', await waitFor('!document.querySelector("#todo-list .edit")', 3000) && (await evalJs(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.find(x => x.id === ${JSON.stringify(editId)})?.text.length < 100)`)));
   await evalJs('(() => { const i = document.querySelector("#todo-in"); i.value = "Проверить деплой"; document.querySelector("#todo-new").requestSubmit(); })()');
   check('a new item is kept on the server', await waitFor('document.querySelectorAll("#todo-list .titem").length === 3', 6000) && (await evalJs(`fetch('/api/state').then(r=>r.json()).then(s => s.todo.some(x => x.text === 'Проверить деплой'))`)));
   // addressing

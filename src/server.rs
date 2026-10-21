@@ -26,6 +26,10 @@ use std::time::{Duration, SystemTime};
 use tokio::process::Command;
 use tokio::time::timeout;
 
+/// The longest text a person can write in a todo or a chat message: a page of a spec or a log,
+/// far past the old one-line limits. Longer texts are refused with a message, never cut by the page.
+const MAX_TEXT_CHARS: usize = 100_000;
+
 /// The built page (Vite): embedded into the binary; a debug build reads the folder.
 #[derive(rust_embed::RustEmbed)]
 #[folder = "$HERDR_PLANNER_DIST"]
@@ -464,8 +468,8 @@ fn todo_text(text: &str) -> Result<String, String> {
     if t.is_empty() {
         return Err("пустое дело".into());
     }
-    if t.chars().count() > 400 {
-        return Err("дело длиннее 400 символов".into());
+    if t.chars().count() > MAX_TEXT_CHARS {
+        return Err(format!("дело длиннее {MAX_TEXT_CHARS} символов"));
     }
     if t.starts_with('-') {
         return Err("дело не может начинаться с «-»".into());
@@ -675,8 +679,11 @@ async fn api_chat(
             ),
         );
     }
-    if text.chars().count() > 4000 {
-        return error(StatusCode::BAD_REQUEST, "message is too long");
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return error(
+            StatusCode::BAD_REQUEST,
+            format!("сообщение длиннее {MAX_TEXT_CHARS} символов"),
+        );
     }
     if let Some(g) = body.galaxy.as_deref().filter(|g| !g.is_empty()) {
         if !crate::machines::valid_label(g) {
@@ -1524,7 +1531,9 @@ mod tests {
         assert!(todo_text("").is_err());
         assert!(todo_text("\n \n").is_err());
         assert!(todo_text("--all").is_err());
-        assert!(todo_text(&"x".repeat(401)).is_err());
+        assert!(todo_text(&"x".repeat(401)).is_ok());
+        assert!(todo_text(&"x".repeat(MAX_TEXT_CHARS)).is_ok());
+        assert!(todo_text(&"x".repeat(MAX_TEXT_CHARS + 1)).is_err());
         assert!(valid_todo_id("t1792407710774-1"));
         assert!(!valid_todo_id("../../etc"));
         assert!(!valid_todo_id(""));

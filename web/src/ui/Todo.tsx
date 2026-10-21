@@ -107,7 +107,7 @@ export function Todo(): JSX.Element {
       <header><span>{t('todo.title')} <kbd>T</kbd></span><button class="btn icon sm" type="button" aria-label={t('close')} onClick={() => { panels.todo.value = false; }}><Gl n="close" /></button></header>
       <form class="tadd" id="todo-new" autocomplete="off" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <AutoTextarea
-          id="todo-in" elRef={inputRef} class="field" maxLength={400}
+          id="todo-in" elRef={inputRef} class="field"
           placeholder={t('todo.new')} aria-label={t('todo.new')} onSend={() => void submit()}
         />
         <label class="btn browse" id="todo-browse" title={t('todo.browseTip')}>
@@ -167,19 +167,36 @@ function TodoText(props: { id: string; text: string }): JSX.Element {
   );
 }
 
+/** The words being corrected: its own state, so a board refresh cannot replace what is being typed. */
+function TodoEdit(props: { text: string; onCommit: (text: string) => Promise<void>; onCancel: () => void }): JSX.Element {
+  const [draft, setDraft] = useState(props.text);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const commit = (): void => { void props.onCommit(ref.current?.value ?? draft); };
+  return (
+    <>
+      <AutoTextarea
+        class="field edit" elRef={ref} value={draft} autoFocus
+        onInput={(e) => { setDraft((e.target as HTMLTextAreaElement).value); }}
+        onSend={commit}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); props.onCancel(); } }}
+        onBlur={commit}
+      />
+      <span class="hint edit-hint">{t('text.keys.save')}</span>
+    </>
+  );
+}
+
 function TodoRow(props: {
   it: TodoItem; tasks: { id: string; tag: string }[]; hl: boolean; onMove: (id: string, d: number) => void; onDropBefore: (from: string) => void;
 }): JSX.Element {
   const { it } = props;
   const isEditing = editing.value === it.id;
   const files = it.attachments ?? [];
-  const editRef = useRef<HTMLTextAreaElement>(null);
-  /** Enter (or leaving the field) keeps the words; Shift+Enter is a new line. */
-  const commitEdit = (): void => {
+  /** Enter (or leaving the field) keeps the words; Shift+Enter is a new line. A refused save stays open. */
+  const commitEdit = async (text: string): Promise<void> => {
     if (editing.value !== it.id) return;
-    const v = editRef.current?.value.trim() ?? '';
-    editing.value = null;
-    if (v && v !== it.text) void todoUpdate(it.id, { text: v });
+    const v = text.trim();
+    if (!v || v === it.text || (await todoUpdate(it.id, { text: v }))) editing.value = null;
   };
   return (
     <li
@@ -206,14 +223,7 @@ function TodoRow(props: {
       <span class="h" aria-hidden="true">⋮⋮</span>
       <div class="body">
         {isEditing ? (
-          <>
-            <AutoTextarea
-              class="field edit" elRef={editRef} value={it.text} autoFocus onSend={commitEdit}
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing.value = null; } }}
-              onBlur={commitEdit}
-            />
-            <span class="hint edit-hint">{t('text.keys.save')}</span>
-          </>
+          <TodoEdit key={it.id} text={it.text} onCommit={commitEdit} onCancel={() => { editing.value = null; }} />
         ) : (
           <TodoText id={it.id} text={it.text} />
         )}
