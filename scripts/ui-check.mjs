@@ -17,7 +17,7 @@ const shots = process.argv[3] || null;
 const fixture = process.env.FIXTURE;
 // The name of this machine as the planner shows it: the fixture server is started with HERDR_PLANNER_HOST (run-checks.sh),
 // not left to the hostname of whatever machine runs the checks.
-const HOST = process.env.HERDR_PLANNER_HOST || 'salehost';
+const HOST = process.env.HERDR_PLANNER_HOST || 'orion';
 if (!fixture) { console.error('ui-check: FIXTURE is required'); process.exit(2); }
 const only = (process.env.ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
 const profile = mkdtempSync(join(tmpdir(), 'herdr-planner-ui-'));
@@ -934,7 +934,7 @@ section('galaxies and universes', async () => {
   await evalJs(`(() => { const i = document.querySelector('#u-input'); i.value = 'https://github.com/acme/mine'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await click('#u-check');
   check('your own repo can be cloned to the default folder', await waitFor('(document.querySelector("#addu")?.innerText || "").includes("Клонировать")', 12000) && (await evalJs('document.querySelector("#u-dir").value')).includes('Projects'), await evalJs('document.querySelector("#u-dir")?.value'));
-  await evalJs(`(() => { const i = document.querySelector('#u-input'); i.value = 'https://gitlab.yanao.ru/group/sub/proj'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await evalJs(`(() => { const i = document.querySelector('#u-input'); i.value = 'https://gitlab.example.com/group/sub/proj'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await click('#u-check');
   check('a self-hosted GitLab: not logged in → a clear hint how to log in', await waitFor('(document.querySelector("#addu")?.innerText || "").includes("glab auth login")', 12000), (await text('#addu')).slice(0, 300));
   check('and the GitLab note: merge.pr false, merge.checks none', (await text('#addu')).includes('merge.pr false') || (await text('#addu')).includes('GitLab'));

@@ -120,7 +120,7 @@ function common(DATA, mods) {
     const after = ((w.after || {})[row.id] || []).map((r) => resolve(w, r) || r);
     fs.writeFileSync(path.join(dirT, 'task.json'), JSON.stringify({
       id: row.id, repo, n: Number(n), root: (w.folders || {})[repo] || '', title: row.title,
-      description: m.description || '', owner: 'salehardec', app: row.app, stage: row.stage, state: row.state,
+      description: m.description || '', owner: 'me', app: row.app, stage: row.stage, state: row.state,
       created: m.created || 0, at: m.at || m.created || 0, settings: m.settings || {}, model: m.model ?? null,
       session: m.session || '', worktree: m.worktree || '', branch: m.branch || '',
       after, afterDone: m.afterDone || [], exitedAt: m.exitedAt ?? null,
@@ -1324,14 +1324,14 @@ function ghMain(C, DATA) {
   process.exit(2);
 }
 
-// gitlab.yanao.ru is not logged in here: the hint of the planner is what this exercises.
+// gitlab.example.com is not logged in here: the hint of the planner is what this exercises.
 function glabMain(C, DATA) {
   const { log } = C;
   const a = process.argv.slice(2);
   log('glab.jsonl', { argv: a });
   const host = a[a.indexOf('--hostname') + 1] || '';
   if (a[0] === 'auth' && a[1] === 'status') {
-    if (host === 'gitlab.yanao.ru') {
+    if (host === 'gitlab.example.com') {
       console.error('You are not logged into any GitLab hosts. To log in to ' + host + ', run: glab auth login --hostname ' + host);
       process.exit(1);
     }

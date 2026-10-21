@@ -17,7 +17,7 @@ still has to add these (the script is not edited here):
 | `HERDR_PLANNER_SSH` | `DIR/bin/ssh` | recommended: the machines (`vm-a`, `vm-b`). The bare name `ssh` also resolves through `PATH` |
 | `HERDR_PLANNER_CLAUDE` | `DIR/bin/claude` | recommended: translation. Also found through `PATH` |
 | `HERDR_PLANNER_GH` | `DIR/bin/gh` | recommended: hosting checks (`acme/mine`, `acme/theirs`). Also found through `PATH` |
-| `HERDR_PLANNER_GLAB` | `DIR/bin/glab` | recommended: the not-logged-in hint for gitlab.yanao.ru. Also found through `PATH` |
+| `HERDR_PLANNER_GLAB` | `DIR/bin/glab` | recommended: the not-logged-in hint for gitlab.example.com. Also found through `PATH` |
 | `HERDR_BIN` | `DIR/bin/herdr` | recommended: `herdr machine list --json` and `herdr agent list`. Also found through `PATH` |
 
 The stand-ins also work when the env is missing, because the names resolve through `PATH=DIR/bin`.
@@ -145,7 +145,7 @@ running, create `DIR/state/coordinator-busy`: `herdr-projects coordinator` then 
   (`…` when cut). Logs argv and whether `--tools` was empty to `log/claude.jsonl`.
 - `gh`: `auth status` ok; `repo view acme/mine` → WRITE, `acme/theirs` → READ, others not found;
   `api user` → `fixture-user`.
-- `glab`: `auth status --hostname gitlab.yanao.ru` → not logged in (exit 1, the hint); `api` → 401.
+- `glab`: `auth status --hostname gitlab.example.com` → not logged in (exit 1, the hint); `api` → 401.
 - `xdg-terminal-exec`: logs `terminal.jsonl`.
 
 ## The scale world (`--scale 50x500`)

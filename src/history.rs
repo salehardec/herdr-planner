@@ -501,9 +501,9 @@ mod tests {
     fn names_the_project_folder_like_claude() {
         assert_eq!(
             project_folder(Path::new(
-                "/home/salehardec/.herdr-projects/data/coordinator/default/chat"
+                "/home/me/.herdr-projects/data/coordinator/default/chat"
             )),
-            "-home-salehardec--herdr-projects-data-coordinator-default-chat"
+            "-home-me--herdr-projects-data-coordinator-default-chat"
         );
     }
 

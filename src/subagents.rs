@@ -1975,11 +1975,11 @@ mod tests {
         let cases = [
             (
                 "9b7d7b22-c360-4e7e-b599-d4561bc34921",
-                "/home/salehardec/.herdr/worktrees/herdr-planner/work-9-herdr-projects",
+                "/home/me/.herdr/worktrees/herdr-planner/work-9-herdr-projects",
             ),
             (
                 "070a2f94-a6c6-45aa-b663-cc3e3ba065fe",
-                "/home/salehardec/.herdr/worktrees/APICatalog/hp-apicatalog-t-0161-dokploy",
+                "/home/me/.herdr/worktrees/APICatalog/hp-apicatalog-t-0161-dokploy",
             ),
         ];
         for (session, cwd) in cases {

@@ -1107,7 +1107,7 @@ esac
 
     const LIST: &str = r#"{"host":"vm-a.lan","version":"1.2.4","automations":{},"coordinator":{"state":"idle","error":"","queue":0,"readable":true,"said":"Жду задач","sent":"","talk":[{"you":true,"text":"привет"},{"you":false,"text":"здравствуйте"}]},"coordinators":{},"sidebar":[],"tasks":[{"id":"ela/3","repo":"ela","n":3,"title":"Первая","state":"working","stage":"queued","kind":"","msg":"","app":"","key":"ELA","created":1700000000000,"description":"Описание","agent":"claude","model":"claude/claude-haiku-5-5","session":"s1","worktree":"/w/ela-3","exitedAt":0,"settings":{"worker.agent":"claude/claude-haiku-5-5"},"afterNames":[],"afterLine":"ela/3: waits for nothing","snap":{"folder":"~/Projects/ela","repo":"ela"}},{"id":"ela/4","repo":"ela","n":4,"title":"Вторая","state":"blocked","stage":"pick","kind":"","msg":"","app":"","key":"ELA","created":1700000100000,"afterNames":["ELA-3","vm-x:PLN-9"],"snap":{"folder":"~/Projects/ela","repo":"ela"}}]}"#;
 
-    const BOARD_MACHINES: &str = r#"{"here":{"label":"salehost","here":true,"ok":true,"version":"1.2.4","shell":"/usr/bin/zsh"},"machines":[
+    const BOARD_MACHINES: &str = r#"{"here":{"label":"orion","here":true,"ok":true,"version":"1.2.4","shell":"/usr/bin/zsh"},"machines":[
 {"label":"vm-a","target":"good","ok":true,"version":"1.2.4","tasks":2},
 {"label":"vm-down","target":"down","ok":true,"version":"1.2.4","tasks":0},
 {"label":"vm-old","target":"old","ok":true,"version":"1.2.3","tasks":0},
