@@ -1440,7 +1440,7 @@ section('memory galaxy', async () => {
   await click('#mem-connect-toggle');
   await waitFor('!!document.querySelector("#mem-change-confirm")', 10000);
   await twoPresses('#mem-change-confirm');
-  check('connected again', await waitFor('fetch("/api/station").then((r) => r.json()).then((d) => (d.settings.find((x) => x.name === "coordinator.instructions")?.value || "").includes("herdr-planner:memory"))', 10000));
+  check('connected again', await waitFor('fetch("/api/station").then((r) => r.json()).then((d) => (d.settings.find((x) => x.name === "coordinator.instructions")?.value || "").includes("herdr-planner:memory"))', 10000), `${await text('#mem-connect')} | ${JSON.stringify(setCalls('coordinator.instructions').length)} vs ${setsBefore}`);
   await waitFor('!!document.querySelector("#mem-tell")', 15000);
   check('nothing was ever written into the board\'s files', boardFilesUntouched());
 
