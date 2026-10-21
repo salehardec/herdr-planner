@@ -380,7 +380,7 @@ mod tests {
         assert!(listen_is_loopback("::1"));
         assert!(listen_is_loopback("localhost"));
         assert!(!listen_is_loopback("0.0.0.0"));
-        assert!(!listen_is_loopback("192.168.1.4"));
+        assert!(!listen_is_loopback("192.0.2.4"));
     }
 
     #[test]

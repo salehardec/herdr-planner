@@ -1971,7 +1971,7 @@ mod tests {
     #[test]
     #[ignore = "reads the real ~/.claude; run by hand"]
     fn real_machine_for_task_summary() {
-        // Two real sessions: this worktree's and a finished APICatalog one.
+        // Two real sessions: this worktree's and a finished APICache one.
         let cases = [
             (
                 "9b7d7b22-c360-4e7e-b599-d4561bc34921",
@@ -1979,7 +1979,7 @@ mod tests {
             ),
             (
                 "070a2f94-a6c6-45aa-b663-cc3e3ba065fe",
-                "/home/me/.herdr/worktrees/APICatalog/hp-apicatalog-t-0161-dokploy",
+                "/home/me/.herdr/worktrees/APICache/hp-apicache-t-0161-dokploy",
             ),
         ];
         for (session, cwd) in cases {
