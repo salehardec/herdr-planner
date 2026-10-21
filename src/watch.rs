@@ -39,9 +39,9 @@ pub fn classify(path: &Path, chat_dir: &Path, theme_dir: &Path) -> Option<Kind> 
     if is_memory_file(path) {
         return Some(Kind::Memory);
     }
-    if matches!(name, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md")
-        && path.to_string_lossy().contains("/coordinator/")
-        && path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("chat")
+    let in_chat = path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("chat");
+    if path.to_string_lossy().contains("/coordinator/")
+        && ((in_chat && matches!(name, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md")) || name == "rules.md")
     {
         return Some(Kind::Instructions);
     }
@@ -113,8 +113,8 @@ pub fn start(app: Shared) -> Option<Guard> {
     watch(cfg.data_dir.clone(), RecursiveMode::NonRecursive);
     watch(chat_dir, RecursiveMode::NonRecursive);
     watch(crate::memory::galaxy_dir(&cfg), RecursiveMode::NonRecursive);
-    for dir in crate::memory::coordinator_dirs(&cfg.data_dir) {
-        watch(dir, RecursiveMode::NonRecursive);
+    for folder in crate::memory::coordinator_dirs(&cfg.data_dir) {
+        watch(folder.dir, RecursiveMode::NonRecursive);
     }
     for r in crate::memory::universes(&cfg) {
         watch(std::path::Path::new(&r.root).join(crate::memory::UNIVERSE_DIR), RecursiveMode::NonRecursive);
@@ -156,5 +156,7 @@ mod tests {
         assert_eq!(classify(Path::new("/d/coordinator/default/chat/CLAUDE.md"), chat, theme), Some(Kind::Instructions));
         assert_eq!(classify(Path::new("/d/coordinator/default/chat/notes.md"), chat, theme), None);
         assert_eq!(classify(Path::new("/p/repo/AGENTS.md"), chat, theme), None);
+        assert_eq!(classify(Path::new("/d/coordinator/default/machine/chat/AGENTS.md"), chat, theme), Some(Kind::Instructions));
+        assert_eq!(classify(Path::new("/d/coordinator/default/projects/alpha/rules.md"), chat, theme), Some(Kind::Instructions));
     }
 }

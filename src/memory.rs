@@ -119,6 +119,18 @@ pub fn valid_id(id: &str) -> bool {
         && id != "readme"
 }
 
+/// The stem of an entry file that is already there: any name that is one safe path segment. Files put in by hand or
+/// by an agent (`GitLab.md`, `Порты БД.md`) are entries too, and can be edited and deleted; only a new id has to be
+/// a slug (`valid_id`).
+pub fn valid_stem(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 160
+        && !id.starts_with('.')
+        && !id.eq_ignore_ascii_case("memory")
+        && !id.eq_ignore_ascii_case("readme")
+        && !id.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+}
+
 /// `base`, or `base-2`, `base-3`, … — the first that `taken` does not know.
 pub fn unique_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
     let base = if valid_id(base) { base.to_string() } else { slugify(base) };
@@ -316,10 +328,11 @@ pub fn render_index(heading: &str, entries: &[Entry]) -> String {
             e.description.clone()
         };
         let title = e.title.replace(['[', ']'], "");
+        let link = e.id.replace(' ', "%20");
         if hook.is_empty() {
-            s.push_str(&format!("- [{title}]({}.md)\n", e.id));
+            s.push_str(&format!("- [{title}]({link}.md)\n"));
         } else {
-            s.push_str(&format!("- [{title}]({}.md) — {}\n", e.id, cut(&hook, 120)));
+            s.push_str(&format!("- [{title}]({link}.md) — {}\n", cut(&hook, 120)));
         }
     }
     s
@@ -463,7 +476,7 @@ impl Store {
     }
 
     pub fn get(&self, id: &str) -> Option<Entry> {
-        if !valid_id(id) {
+        if !valid_stem(id) {
             return None;
         }
         let path = self.dir.join(format!("{id}.md"));
@@ -483,7 +496,8 @@ impl Store {
         std::fs::create_dir_all(&self.dir).map_err(|er| format!("{}: {er}", self.dir.display()))?;
         if e.id.is_empty() {
             e.id = unique_id(&slugify(&e.title), |c| self.dir.join(format!("{c}.md")).exists());
-        } else if !valid_id(&e.id) {
+        } else if !(valid_id(&e.id) || valid_stem(&e.id) && self.dir.join(format!("{}.md", e.id)).is_file()) {
+            // a new entry has a slug for a name; an entry that is there already keeps whatever name it has
             return Err(format!("недопустимое имя записи: {:?}", e.id));
         }
         Self::write(&self.dir.join(format!("{}.md", e.id)), &render_entry(&e))?;
@@ -494,7 +508,7 @@ impl Store {
 
     /// Removes an entry's file; false when it was not there.
     pub fn delete(&self, id: &str) -> Result<bool, String> {
-        if !valid_id(id) {
+        if !valid_stem(id) {
             return Err(format!("недопустимое имя записи: {id:?}"));
         }
         let path = self.dir.join(format!("{id}.md"));
@@ -583,13 +597,24 @@ pub struct Foreign {
 /// The memory folders of the Coordinator's program that exist: Claude Code's `memory/` of the Coordinator's project
 /// folder; Codex's `memories/`. Programs without a memory of their own (omp, pi, …) have none.
 pub fn foreign_sources(cfg: &AppConfig) -> Vec<Foreign> {
+    foreign_sources_at(cfg, &history::claude_home())
+}
+
+/// `foreign_sources` with Claude Code's home folder given (`~/.claude`, or `CLAUDE_CONFIG_DIR`).
+pub fn foreign_sources_at(cfg: &AppConfig, claude_home: &Path) -> Vec<Foreign> {
     let program = history::coordinator_program(cfg);
     let mut out = Vec::new();
     match program.as_str() {
         "claude" => out.push(Foreign {
             program: "claude".into(),
             label: "Claude Code".into(),
-            dir: history::transcript_dir(cfg).join("memory"),
+            dir: claude_home
+                .join("projects")
+                .join(history::project_folder(&{
+                    let cwd = cfg.data_dir.join("coordinator/default/chat");
+                    std::fs::canonicalize(&cwd).unwrap_or(cwd)
+                }))
+                .join("memory"),
         }),
         "codex" => {
             let home = std::env::var_os("CODEX_HOME")
@@ -684,9 +709,10 @@ pub fn has_any_block(text: &str) -> bool {
     block_range(text).is_some()
 }
 
-/// The board's marker in a Coordinator's `AGENTS.md` — a file the planner may add its block to.
+/// The board's marker in a Coordinator's instruction file — a file the planner may add its block to. The board keeps
+/// whatever text was in the file before its marker, so the marker may come after notes.
 pub fn is_board_file(text: &str) -> bool {
-    text.starts_with("<!-- herdr-projects:")
+    text.lines().any(|l| l.starts_with("<!-- herdr-projects:"))
 }
 
 /// Which files of a Coordinator's folder its program reads, and what the planner writes there.
@@ -710,11 +736,12 @@ pub fn wiring(program: &str, claude_md: Option<&str>) -> Wiring {
             reads: "CLAUDE.md → AGENTS.md".into(),
             files: vec!["AGENTS.md".into()],
         },
-        "claude" => Wiring {
+        "claude" if claude_md.is_some() => Wiring {
             program: program.into(),
             reads: "CLAUDE.md".into(),
             files: vec!["AGENTS.md".into(), "CLAUDE.md".into()],
         },
+        // a folder with no CLAUDE.md (a machine or project Coordinator): the main file is all there is
         "agy" | "gemini" => Wiring {
             program: program.into(),
             reads: "GEMINI.md, AGENTS.md".into(),
@@ -728,20 +755,43 @@ pub fn wiring(program: &str, claude_md: Option<&str>) -> Wiring {
     }
 }
 
-/// The folders of the Coordinators of this board: where the board writes `AGENTS.md` for them.
-pub fn coordinator_dirs(data_dir: &Path) -> Vec<PathBuf> {
+/// A folder of a Coordinator's instructions: `main` is the file the board writes its rules into (`AGENTS.md`; a
+/// project Coordinator's is `rules.md`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoordFolder {
+    pub dir: PathBuf,
+    pub main: String,
+}
+
+/// The instruction folders of the Coordinators of this board: the board's Coordinator
+/// (`coordinator/<name>/chat/AGENTS.md`), the machine Coordinator (`…/<name>/machine/chat/AGENTS.md`) and the
+/// project Coordinators (`…/<name>/projects/<repo>/rules.md`).
+pub fn coordinator_dirs(data_dir: &Path) -> Vec<CoordFolder> {
     let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(data_dir.join("coordinator")) else { return out };
-    for item in rd.flatten() {
-        let chat = item.path().join("chat");
-        let agents = chat.join("AGENTS.md");
-        if let Some(text) = read_limited(&agents) {
-            if is_board_file(&text) {
-                out.push(chat);
+    let subdirs = |p: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(p)
+            .map(|rd| rd.flatten().map(|i| i.path()).filter(|p| p.is_dir()).collect())
+            .unwrap_or_default()
+    };
+    let mut agents_in = |chat: PathBuf| {
+        if read_limited(&chat.join("AGENTS.md")).is_some_and(|t| is_board_file(&t)) {
+            out.push(CoordFolder { dir: chat, main: "AGENTS.md".into() });
+        }
+    };
+    let mut rules = Vec::new();
+    for named in subdirs(&data_dir.join("coordinator")) {
+        agents_in(named.join("chat"));
+        agents_in(named.join("machine").join("chat"));
+        for repo in subdirs(&named.join("projects")) {
+            agents_in(repo.join("chat"));
+            if repo.join("rules.md").is_file() {
+                rules.push(repo);
             }
         }
     }
-    out.sort();
+    out.extend(rules.into_iter().map(|dir| CoordFolder { dir, main: "rules.md".into() }));
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    out.dedup_by(|a, b| a.dir == b.dir);
     out
 }
 
@@ -773,6 +823,10 @@ pub fn docs_of(galaxy: &str, scope: &str, path: &str, entries: &[Entry]) -> Vec<
 
 /// The documents for this machine: the Galaxy's memory, every local universe's, the Coordinator program's own.
 pub fn home_docs(cfg: &AppConfig, host: &str) -> Vec<SearchDoc> {
+    home_docs_at(cfg, host, &history::claude_home())
+}
+
+pub fn home_docs_at(cfg: &AppConfig, host: &str, claude_home: &Path) -> Vec<SearchDoc> {
     let mut docs = docs_of(
         "",
         "",
@@ -791,7 +845,7 @@ pub fn home_docs(cfg: &AppConfig, host: &str) -> Vec<SearchDoc> {
             &entries,
         ));
     }
-    for f in foreign_sources(cfg) {
+    for f in foreign_sources_at(cfg, claude_home) {
         docs.extend(docs_of(
             "",
             &format!("@{}", f.program),
@@ -1006,6 +1060,33 @@ mod tests {
         for bad in ["", "../x", "a/b", "A", "-a", "a.md", "memory", "readme", "ы", &"a".repeat(65)] {
             assert!(!valid_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_file_that_is_there_keeps_its_name_and_can_be_edited_and_deleted() {
+        for ok in ["GitLab", "Порты БД", "notes.v2"] {
+            assert!(valid_stem(ok), "{ok}");
+        }
+        for bad in ["", ".hidden", "..", "a/b", "a\\b", "MEMORY", "readme", "x\u{0}y"] {
+            assert!(!valid_stem(bad), "{bad:?}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let st = Store::new(dir.path().to_path_buf(), "Память");
+        std::fs::write(dir.path().join("GitLab.md"), "# GitLab\n\nбез PR\n").unwrap();
+        std::fs::write(dir.path().join("Порты БД.md"), "порты\n").unwrap();
+        let mut e = st.get("GitLab").unwrap();
+        e.body = "без PR, всегда".into();
+        let saved = st.save(e).unwrap();
+        assert_eq!(saved.id, "GitLab");
+        assert!(std::fs::read_to_string(dir.path().join("GitLab.md")).unwrap().contains("всегда"));
+        assert!(st.delete("Порты БД").unwrap());
+        assert!(!dir.path().join("Порты БД.md").exists());
+        assert!(st.delete("GitLab").unwrap());
+        assert!(st.delete("../x").is_err());
+        // a new entry still needs a slug for a name
+        assert!(st.save(Entry { id: "Новая Запись".into(), body: "x".into(), ..Entry::default() }).is_err());
+        let idx = render_index("П", &[Entry { id: "Порты БД".into(), title: "Порты".into(), ..Entry::default() }]);
+        assert!(idx.contains("(Порты%20БД.md)"), "{idx}");
     }
 
     #[test]
@@ -1226,7 +1307,7 @@ mod tests {
         assert_eq!(w.reads, "CLAUDE.md → AGENTS.md");
         let w = wiring("claude", Some("no import here"));
         assert_eq!(w.files, ["AGENTS.md", "CLAUDE.md"]);
-        assert_eq!(wiring("claude", None).files, ["AGENTS.md", "CLAUDE.md"]);
+        assert_eq!(wiring("claude", None).files, ["AGENTS.md"], "no CLAUDE.md in the folder: nothing to wire there");
         for p in ["codex", "omp", "pi", "opencode", "cursor-agent", "droid"] {
             let w = wiring(p, None);
             assert_eq!(w.files, ["AGENTS.md"], "{p}");
@@ -1238,14 +1319,33 @@ mod tests {
     #[test]
     fn coordinator_folders_are_the_ones_the_board_wrote() {
         let dir = tempfile::tempdir().unwrap();
-        let chat = dir.path().join("coordinator/default/chat");
-        std::fs::create_dir_all(&chat).unwrap();
-        std::fs::write(chat.join("AGENTS.md"), "<!-- herdr-projects: rules -->\n").unwrap();
-        let other = dir.path().join("coordinator/mine/chat");
-        std::fs::create_dir_all(&other).unwrap();
-        std::fs::write(other.join("AGENTS.md"), "my own file\n").unwrap();
-        assert_eq!(coordinator_dirs(dir.path()), vec![chat]);
+        let put = |rel: &str, text: &str| {
+            let p = dir.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let marker = "<!-- herdr-projects: rules -->\n";
+        put("coordinator/default/chat/AGENTS.md", marker);
+        put("coordinator/default/machine/chat/AGENTS.md", &format!("Мои заметки выше.\n\n{marker}"));
+        put("coordinator/default/projects/alpha/rules.md", "правила проекта\n");
+        put("coordinator/mine/chat/AGENTS.md", "my own file\n");
+        let got = coordinator_dirs(dir.path());
+        let rel: Vec<(String, String)> = got
+            .iter()
+            .map(|f| (f.dir.strip_prefix(dir.path()).unwrap().display().to_string(), f.main.clone()))
+            .collect();
+        assert_eq!(
+            rel,
+            [
+                ("coordinator/default/chat".to_string(), "AGENTS.md".to_string()),
+                ("coordinator/default/machine/chat".to_string(), "AGENTS.md".to_string()),
+                ("coordinator/default/projects/alpha".to_string(), "rules.md".to_string()),
+            ],
+            "the board's, the machine's and a project's Coordinator; not a file that is not the board's"
+        );
         assert!(coordinator_dirs(&dir.path().join("nothing")).is_empty());
+        assert!(is_board_file("notes above\n<!-- herdr-projects: x -->\n"), "the board adds its part after existing text");
+        assert!(!is_board_file("no marker\n"));
     }
 
     #[test]
@@ -1304,21 +1404,26 @@ mod tests {
         let coord = cfg.data_dir.join("coordinator/default");
         std::fs::create_dir_all(coord.join("chat")).unwrap();
         std::fs::write(coord.join("state.json"), r#"{"run":{"kind":"claude"}}"#).unwrap();
-        assert!(foreign_sources(&cfg).is_empty(), "no memory folder yet, nothing to read");
-        let theirs = history::transcript_dir(&cfg).join("memory");
+        // Claude's home is a folder of the test's own: nothing is written under the real ~/.claude
+        let claude = dir.path().join("claude-home");
+        assert!(foreign_sources_at(&cfg, &claude).is_empty(), "no memory folder yet, nothing to read");
+        let theirs = claude
+            .join("projects")
+            .join(history::project_folder(&std::fs::canonicalize(coord.join("chat")).unwrap()))
+            .join("memory");
         std::fs::create_dir_all(&theirs).unwrap();
         std::fs::write(theirs.join("a.md"), "---\nname: a\ndescription: коротко отвечать\nmetadata:\n  type: feedback\n---\n\nтело\n").unwrap();
         std::fs::write(theirs.join("MEMORY.md"), "- [a](a.md)\n").unwrap();
-        let src = foreign_sources(&cfg);
+        let src = foreign_sources_at(&cfg, &claude);
         assert_eq!((src.len(), src[0].program.as_str()), (1, "claude"));
-        let docs = home_docs(&cfg, "host");
+        let docs = home_docs_at(&cfg, "host", &claude);
         let mine: Vec<_> = docs.iter().filter(|d| d.id.starts_with('@')).collect();
         assert_eq!(mine.len(), 1);
         assert_eq!(mine[0].id, "@claude|a");
         assert!(mine[0].path.contains("только чтение"));
         // another program has no memory of its own
         std::fs::write(coord.join("state.json"), r#"{"run":{"kind":"omp"}}"#).unwrap();
-        assert!(foreign_sources(&cfg).is_empty());
+        assert!(foreign_sources_at(&cfg, &claude).is_empty());
     }
 
     #[test]

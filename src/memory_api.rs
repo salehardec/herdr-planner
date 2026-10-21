@@ -109,7 +109,8 @@ pub fn write_script(dir: &str, writes: &[(String, String)], removes: &[String]) 
 
 /// Prints the Coordinators' instruction files of a machine, each after `\036FILE <path>`.
 pub fn coordinator_read_script() -> String {
-    r#"HP_MEMORY=1; for f in "$HOME"/.herdr-projects/data/coordinator/*/chat/AGENTS.md "$HOME"/.herdr-projects/data/coordinator/*/chat/CLAUDE.md "$HOME"/.herdr-projects/data/coordinator/*/chat/GEMINI.md; do [ -f "$f" ] || continue; printf '\036FILE %s\n' "$f"; head -c 262144 "$f"; printf '\n'; done"#.to_string()
+    // the board's Coordinator, the machine Coordinator, and the project Coordinators (their rules.md)
+    r#"HP_MEMORY=1; c="$HOME"/.herdr-projects/data/coordinator; for f in "$c"/*/chat/AGENTS.md "$c"/*/chat/CLAUDE.md "$c"/*/chat/GEMINI.md "$c"/*/machine/chat/AGENTS.md "$c"/*/machine/chat/CLAUDE.md "$c"/*/machine/chat/GEMINI.md "$c"/*/projects/*/rules.md "$c"/*/projects/*/chat/AGENTS.md; do [ -f "$f" ] || continue; printf '\036FILE %s\n' "$f"; head -c 262144 "$f"; printf '\n'; done"#.to_string()
 }
 
 pub fn parse_coordinator_read(stdout: &str) -> Vec<(String, String)> {
@@ -155,7 +156,8 @@ pub fn plan(program: &str, files: &[FileState], block: Option<&str>) -> Vec<(Str
     let mut out = Vec::new();
     for name in ["AGENTS.md", "CLAUDE.md", "GEMINI.md"] {
         let have = text_of(files, name);
-        let wanted = w.files.iter().any(|f| f == name);
+        // Only the main file is made when it is missing; another file is wired when the folder has it
+        let wanted = w.files.iter().any(|f| f == name) && (name == "AGENTS.md" || have.is_some());
         match block {
             Some(b) if wanted => {
                 let new = memory::apply_block(have.unwrap_or(""), Some(b));
@@ -177,7 +179,8 @@ pub fn plan(program: &str, files: &[FileState], block: Option<&str>) -> Vec<(Str
 /// Whether every file the program reads has the block, and what the program reads.
 pub fn wired(program: &str, files: &[FileState], block: &str) -> (memory::Wiring, bool) {
     let program = program_of(program, files);
-    let w = memory::wiring(&program, text_of(files, "CLAUDE.md"));
+    let mut w = memory::wiring(&program, text_of(files, "CLAUDE.md"));
+    w.files.retain(|f| f == "AGENTS.md" || text_of(files, f).is_some());
     let ok = w
         .files
         .iter()
@@ -185,12 +188,22 @@ pub fn wired(program: &str, files: &[FileState], block: &str) -> (memory::Wiring
     (w, ok)
 }
 
-fn read_folder(dir: &Path) -> Vec<FileState> {
+/// The file a logical name stands for in a folder: `AGENTS.md` is the folder's main file (`rules.md` for a project
+/// Coordinator).
+fn real_name<'a>(main: &'a str, name: &'a str) -> &'a str {
+    if name == "AGENTS.md" {
+        main
+    } else {
+        name
+    }
+}
+
+fn read_folder(f: &memory::CoordFolder) -> Vec<FileState> {
     ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
         .iter()
         .map(|n| FileState {
             name: n.to_string(),
-            text: std::fs::read_to_string(dir.join(n)).ok(),
+            text: std::fs::read_to_string(f.dir.join(real_name(&f.main, n))).ok(),
         })
         .collect()
 }
@@ -216,11 +229,12 @@ pub fn ensure_local(cfg: &AppConfig, on: bool) -> Vec<String> {
     let block = memory::coordinator_block(&memory::galaxy_dir(cfg).display().to_string());
     let program = history::coordinator_program(cfg);
     let mut written = Vec::new();
-    for dir in memory::coordinator_dirs(&cfg.data_dir) {
-        let files = read_folder(&dir);
+    for folder in memory::coordinator_dirs(&cfg.data_dir) {
+        let files = read_folder(&folder);
         for (name, text) in plan(&program, &files, on.then_some(block.as_str())) {
-            if write_atomic(&dir.join(&name), &text).is_ok() {
-                written.push(dir.join(&name).display().to_string());
+            let path = folder.dir.join(real_name(&folder.main, &name));
+            if write_atomic(&path, &text).is_ok() {
+                written.push(path.display().to_string());
             }
         }
     }
@@ -237,14 +251,16 @@ fn local_connect(app: &Shared) -> Value {
     let mut files = Vec::new();
     let mut connected = !dirs.is_empty();
     let mut reads = String::new();
-    for dir in &dirs {
-        let st = read_folder(dir);
+    for folder in &dirs {
+        let st = read_folder(folder);
         let (w, ok) = wired(&program, &st, &block);
         connected &= ok;
-        reads = w.reads.clone();
+        if reads.is_empty() {
+            reads = w.reads.clone();
+        }
         for f in &w.files {
             files.push(json!({
-                "path": dir.join(f).display().to_string(),
+                "path": folder.dir.join(real_name(&folder.main, f)).display().to_string(),
                 "connected": text_of(&st, f).is_some_and(|t| memory::has_block(t, &block)),
             }));
         }
@@ -273,22 +289,19 @@ async fn far_connect(app: &Shared, m: &MachineRef) -> Value {
             return json!({"enabled": true, "connected": false, "program": "", "reads": "", "files": [], "block": block, "note": f.message()})
         }
     };
-    let mut folders: Vec<String> = listing
-        .iter()
-        .filter_map(|(p, _)| p.rsplit_once('/').map(|(d, _)| d.to_string()))
-        .collect();
-    folders.sort();
-    folders.dedup();
+    let folders = far_folders(&listing);
     let mut files = Vec::new();
     let mut connected = !folders.is_empty();
     let mut reads = String::new();
-    for dir in &folders {
-        let st = far_folder(&listing, dir);
+    for (dir, main) in &folders {
+        let st = far_folder(&listing, dir, main);
         let (w, ok) = wired("", &st, &block);
         connected &= ok;
-        reads = w.reads.clone();
+        if reads.is_empty() {
+            reads = w.reads.clone();
+        }
         for f in &w.files {
-            files.push(json!({"path": format!("{dir}/{f}"), "connected": text_of(&st, f).is_some_and(|t| memory::has_block(t, &block))}));
+            files.push(json!({"path": format!("{dir}/{}", real_name(main, f)), "connected": text_of(&st, f).is_some_and(|t| memory::has_block(t, &block))}));
         }
     }
     json!({
@@ -302,14 +315,32 @@ async fn far_connect(app: &Shared, m: &MachineRef) -> Value {
     })
 }
 
-fn far_folder(listing: &[(String, String)], dir: &str) -> Vec<FileState> {
+/// The instruction folders in a far listing, each with its main file (`AGENTS.md`, or `rules.md` for a project).
+fn far_folders(listing: &[(String, String)]) -> Vec<(String, &'static str)> {
+    let mut out: Vec<(String, &'static str)> = Vec::new();
+    for (p, _) in listing {
+        let Some((dir, name)) = p.rsplit_once('/') else { continue };
+        let main = match name {
+            "AGENTS.md" => "AGENTS.md",
+            "rules.md" => "rules.md",
+            _ => continue,
+        };
+        if !out.iter().any(|(d, _)| d == dir) {
+            out.push((dir.to_string(), main));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn far_folder(listing: &[(String, String)], dir: &str, main: &str) -> Vec<FileState> {
     ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
         .iter()
         .map(|n| FileState {
             name: n.to_string(),
             text: listing
                 .iter()
-                .find(|(p, _)| p == &format!("{dir}/{n}"))
+                .find(|(p, _)| p == &format!("{dir}/{}", real_name(main, n)))
                 .map(|(_, t)| t.clone()),
         })
         .collect()
@@ -319,20 +350,17 @@ async fn far_ensure(app: &Shared, m: &MachineRef, on: bool) -> Result<usize, Fai
     let block = memory::coordinator_block(FAR_GALAXY_DIR);
     let out = ssh_run(app, m, &coordinator_read_script()).await?;
     let listing = parse_coordinator_read(&out);
-    let mut folders: Vec<String> = listing
-        .iter()
-        .filter_map(|(p, _)| p.rsplit_once('/').map(|(d, _)| d.to_string()))
-        .collect();
-    folders.sort();
-    folders.dedup();
     let mut n = 0;
-    for dir in folders {
-        let st = far_folder(&listing, &dir);
-        // only a folder the board wrote
-        if !text_of(&st, "AGENTS.md").is_some_and(memory::is_board_file) {
+    for (dir, main) in far_folders(&listing) {
+        let st = far_folder(&listing, &dir, main);
+        // only a folder the board wrote: its marker (a project's rules.md is the board's by its place)
+        if !(main == "rules.md" || text_of(&st, "AGENTS.md").is_some_and(memory::is_board_file)) {
             continue;
         }
-        let writes = plan("", &st, on.then_some(block.as_str()));
+        let writes: Vec<(String, String)> = plan("", &st, on.then_some(block.as_str()))
+            .into_iter()
+            .map(|(name, text)| (real_name(main, &name).to_string(), text))
+            .collect();
         if writes.is_empty() {
             continue;
         }
@@ -588,7 +616,7 @@ async fn save_entry(app: &Shared, b: SaveBody) -> Result<Value, Fail> {
     if let Some(f) = bad_scope(&b.galaxy, &b.repo) {
         return Err(f);
     }
-    if !b.id.is_empty() && !memory::valid_id(&b.id) {
+    if !b.id.is_empty() && !memory::valid_stem(&b.id) {
         return Err(Fail::new(400, "недопустимое имя записи"));
     }
     let default_kind = if b.repo.is_empty() { "rule" } else { "decision" };
@@ -621,6 +649,10 @@ async fn save_entry(app: &Shared, b: SaveBody) -> Result<Value, Fail> {
             }
             let mut all = far_entries(app, &m, FAR_GALAXY_DIR).await?;
             let existing = all.iter().find(|e| e.id == b.id).cloned();
+            // a new entry has a slug for a name; one that is there keeps its name
+            if !b.id.is_empty() && existing.is_none() && !memory::valid_id(&b.id) {
+                return Err(Fail::new(400, "недопустимое имя записи"));
+            }
             let mut entry = memory::complete(merged(existing, &b), default_kind, now_ms()).map_err(|e| Fail::new(422, e))?;
             if entry.id.is_empty() {
                 entry.id = memory::unique_id(&memory::slugify(&entry.title), |c| all.iter().any(|e| e.id == c));
@@ -675,7 +707,7 @@ async fn delete_entry(app: &Shared, b: DeleteBody) -> Result<Value, Fail> {
     if let Some(f) = bad_scope(&b.galaxy, &b.repo) {
         return Err(f);
     }
-    if !memory::valid_id(&b.id) {
+    if !memory::valid_stem(&b.id) {
         return Err(Fail::new(400, "недопустимое имя записи"));
     }
     match place_of(&b.galaxy).await? {
@@ -1146,7 +1178,10 @@ mod tests {
         // far: the program is not known, the folder says it
         assert_eq!(program_of("", &no_import), "claude");
         assert_eq!(program_of("", &fs(Some(BOARD), Some(CLAUDE), None)), "");
+        // a file the folder does not have is not made: GEMINI.md is wired where it exists
         let names: Vec<String> = plan("agy", &fs(Some(BOARD), None, None), Some(&block)).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["AGENTS.md"]);
+        let names: Vec<String> = plan("agy", &fs(Some(BOARD), None, Some("мои правила\n")), Some(&block)).into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["AGENTS.md", "GEMINI.md"]);
     }
 
@@ -1161,6 +1196,58 @@ mod tests {
         let stale = fs(Some(BOARD), Some(&memory::apply_block(CLAUDE, Some(&block))), None);
         let w = plan("codex", &stale, Some(&block));
         assert!(w.iter().any(|(n, t)| n == "CLAUDE.md" && !t.contains(memory::BLOCK_BEGIN)));
+    }
+
+    #[test]
+    fn the_machine_and_project_coordinators_get_the_block_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |rel: &str, text: &str| {
+            let p = dir.path().join("data").join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        put("coordinator/default/chat/AGENTS.md", &format!("Мои заметки выше.\n\n{BOARD}"));
+        put("coordinator/default/machine/chat/AGENTS.md", BOARD);
+        put("coordinator/default/projects/alpha/rules.md", "Правила проекта alpha.\n");
+        let cfg = machines::test_cfg(dir.path());
+        let written = ensure_local(&cfg, true);
+        assert_eq!(written.len(), 3, "{written:?}");
+        let read = |rel: &str| std::fs::read_to_string(dir.path().join("data").join(rel)).unwrap();
+        for rel in [
+            "coordinator/default/chat/AGENTS.md",
+            "coordinator/default/machine/chat/AGENTS.md",
+            "coordinator/default/projects/alpha/rules.md",
+        ] {
+            assert!(read(rel).contains(memory::BLOCK_BEGIN), "{rel}");
+        }
+        assert!(read("coordinator/default/chat/AGENTS.md").starts_with("Мои заметки выше."), "the notes above the board's marker stay");
+        assert!(read("coordinator/default/projects/alpha/rules.md").starts_with("Правила проекта alpha."));
+        assert!(!dir.path().join("data/coordinator/default/projects/alpha/CLAUDE.md").exists(), "no other file is made");
+        assert!(ensure_local(&cfg, true).is_empty());
+        assert_eq!(ensure_local(&cfg, false).len(), 3);
+        assert_eq!(read("coordinator/default/projects/alpha/rules.md"), "Правила проекта alpha.\n");
+    }
+
+    #[test]
+    fn far_instruction_folders_are_found_by_their_main_file() {
+        let listing = vec![
+            ("/h/c/default/chat/AGENTS.md".to_string(), BOARD.to_string()),
+            ("/h/c/default/chat/CLAUDE.md".to_string(), CLAUDE.to_string()),
+            ("/h/c/default/machine/chat/AGENTS.md".to_string(), BOARD.to_string()),
+            ("/h/c/default/projects/alpha/rules.md".to_string(), "правила\n".to_string()),
+        ];
+        let folders = far_folders(&listing);
+        assert_eq!(
+            folders,
+            [
+                ("/h/c/default/chat".to_string(), "AGENTS.md"),
+                ("/h/c/default/machine/chat".to_string(), "AGENTS.md"),
+                ("/h/c/default/projects/alpha".to_string(), "rules.md"),
+            ]
+        );
+        let st = far_folder(&listing, "/h/c/default/projects/alpha", "rules.md");
+        assert_eq!(text_of(&st, "AGENTS.md"), Some("правила\n"), "rules.md stands for the main file");
+        assert!(coordinator_read_script().contains("machine/chat") && coordinator_read_script().contains("projects/*/rules.md"));
     }
 
     #[test]

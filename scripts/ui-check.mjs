@@ -1320,6 +1320,12 @@ section('memory galaxy', async () => {
   check('the planner made MEMORY.md, the table of contents, from the files', await waitLog(() => readFile(join(memDir, 'MEMORY.md')).includes('(gitlab-bez-pr.md)') && readFile(join(memDir, 'MEMORY.md')).includes('(deshevaya-model.md)'), 10000), readFile(join(memDir, 'MEMORY.md')));
   const agents = readFile(join(coordFiles, 'AGENTS.md'));
   check('the Coordinator is wired: a block after the board\'s region in AGENTS.md', agents.indexOf('<!-- /herdr-projects -->') >= 0 && agents.indexOf(BLOCK) > agents.indexOf('<!-- /herdr-projects -->') && agents.includes(`${memDir}/MEMORY.md`), agents.slice(-300));
+  check('the human\'s notes above the board\'s marker do not hide the Coordinator', agents.startsWith('Мои заметки выше маркера доски.'));
+  const machineMd = readFile(join(fixture, 'board', 'coordinator', 'default', 'machine', 'chat', 'AGENTS.md'));
+  const projectMd = readFile(join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'rules.md'));
+  check('the machine Coordinator gets the block too, after the board\'s region', machineMd.includes(BLOCK) && machineMd.indexOf(BLOCK) > machineMd.indexOf('<!-- /herdr-projects -->'));
+  check('and a project Coordinator, in its rules.md, with its own text kept', projectMd.startsWith('Правила проектного Координатора alpha.') && projectMd.includes(BLOCK) && !existsSync(join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'CLAUDE.md')));
+  check('the panel lists all three files', (await evalJs('document.querySelectorAll("#mem-connect .mm-files li").length')) === 3, String(await evalJs('document.querySelectorAll("#mem-connect .mm-files li").length')));
   check('CLAUDE.md imports AGENTS.md, so it is left as it was', readFile(join(coordFiles, 'CLAUDE.md')) === "<!-- herdr-projects: the Coordinator's standing rules. The board writes what is between this line and the closing one, at every start: your own notes go outside them. -->\n@AGENTS.md\n<!-- /herdr-projects -->\n");
   const conn = await text('#mem-connect');
   check('the panel says so: connected, claude reads CLAUDE.md → AGENTS.md', conn.includes('подключена') && conn.includes('CLAUDE.md → AGENTS.md'), conn);
@@ -1357,6 +1363,26 @@ section('memory galaxy', async () => {
   check('a file put there by hand shows up and gets into the index', await waitFor('!!document.querySelector(\'#mem-galaxy-list [data-mem="ruchnaya-zapis"]\')', 15000) && await waitLog(() => readFile(join(memDir, 'MEMORY.md')).includes('(ruchnaya-zapis.md)'), 15000));
   unlinkSync(join(memDir, 'ruchnaya-zapis.md'));
 
+  // entries put in by hand under any name can be edited and deleted from the page
+  writeFileSync(join(memDir, 'GitLab.md'), '# GitLab\n\nРучная заметка про GitLab.\n');
+  writeFileSync(join(memDir, 'Порты БД.md'), '---\ntitle: Порты БД\ntype: reference\n---\n\nPostgres 5433.\n');
+  check('files with names that are not slugs are listed', await waitFor('!!document.querySelector(\'#mem-galaxy-list [data-mem="GitLab"]\') && !!document.querySelector(\'#mem-galaxy-list [data-mem="Порты БД"]\')', 15000));
+  await click('[data-mem="GitLab"] .mm-line');
+  await click('[data-mem="GitLab"] [data-act="mem-edit"]');
+  await waitFor('!!document.querySelector("#mem-form")', 3000);
+  await typeIn('#mem-body', 'Правка: GitLab — без PR.');
+  await click('#mem-save');
+  check('one of them can be edited, and keeps its file name', await waitLog(() => readFile(join(memDir, 'GitLab.md')).includes('без PR') && filesIn(memDir).filter((f) => f.toLowerCase().startsWith('gitlab')).length === 2, 8000), filesIn(memDir).join(','));
+  await waitFor('!!document.querySelector(\'[data-mem="Порты БД"]\')', 4000);
+  if (!(await exists('[data-mem="Порты БД"] [data-act="mem-del"]'))) await click('[data-mem="Порты БД"] .mm-line');
+  await click('[data-mem="Порты БД"] [data-act="mem-del"]');
+  await sleep(700);
+  await click('[data-mem="Порты БД"] [data-act="mem-del"]');
+  check('and another deleted', await waitLog(() => !existsSync(join(memDir, 'Порты БД.md')), 8000));
+  await click('[data-mem="GitLab"] [data-act="mem-del"]');
+  await sleep(700);
+  await click('[data-mem="GitLab"] [data-act="mem-del"]');
+  check('the rest too', await waitLog(() => !existsSync(join(memDir, 'GitLab.md')), 8000));
   // switch off / on
   await click('#mem-connect-toggle');
   check('switching off takes the block out and leaves the board\'s region', await waitLog(() => { const t = readFile(join(coordFiles, 'AGENTS.md')); return !t.includes(BLOCK) && t.includes('<!-- /herdr-projects -->') && t.includes('You are the Coordinator'); }, 8000), readFile(join(coordFiles, 'AGENTS.md')));
