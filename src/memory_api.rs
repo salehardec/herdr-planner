@@ -3,18 +3,20 @@
 //!
 //! * A far galaxy's memory is read and written over the board's ssh (a login shell, plain POSIX `sh` scripts); its
 //!   universes' memory is only read — it lives in git, and a far checkout is not the planner's to change.
-//! * The Coordinator is told about the memory by a marked block in the instructions file its program reads (the
-//!   board's `AGENTS.md`, and `CLAUDE.md` / `GEMINI.md` where the program wants them), outside the region the board
-//!   rewrites at every start. The human's `coordinator.instructions` setting is not touched.
+//! * The Coordinator is told about the memory through the board's own setting `coordinator.instructions`: the planner
+//!   shows the human the instructions they have and the same with a memory block added at the end (their text kept),
+//!   and on their confirmation the board's `set` makes the change (the Station's endpoints). The planner writes no
+//!   file of the board (its `AGENTS.md`, `CLAUDE.md`, `rules.md`): the board makes them from the setting and may
+//!   rewrite them at any time.
 
 use crate::app::{self, Shared};
 use crate::board::Task;
-use crate::config::{now_ms, AppConfig};
+use crate::config::now_ms;
 use crate::machines::{self, MachineRef};
 use crate::memory::{self, Entry, Line};
 use crate::server::{clip, error, same_origin};
-use crate::station::{galaxy_of, place_of, Fail, Place};
-use crate::{history, taskmeta, translate};
+use crate::station::{self, galaxy_of, place_of, Fail, Place};
+use crate::{taskmeta, translate};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -23,14 +25,12 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const FAR_WAIT: Duration = Duration::from_secs(25);
 /// The Galaxy memory on a far machine (the same place as at home, under that machine's home folder).
 pub const FAR_GALAXY_DIR: &str = "~/.herdr-projects/memory/galaxy";
-const CONNECT_KEY: &str = "memory.connect";
 const SUGGEST_KEY: &str = "memory.suggest";
 
 /// The memory of the far galaxies as the planner last read it (for the search; the panel reads fresh).
@@ -107,282 +107,49 @@ pub fn write_script(dir: &str, writes: &[(String, String)], removes: &[String]) 
     s
 }
 
-/// Prints the Coordinators' instruction files of a machine, each after `\036FILE <path>`.
-pub fn coordinator_read_script() -> String {
-    // the board's Coordinator, the machine Coordinator, and the project Coordinators (their rules.md)
-    r#"HP_MEMORY=1; c="$HOME"/.herdr-projects/data/coordinator; for f in "$c"/*/chat/AGENTS.md "$c"/*/chat/CLAUDE.md "$c"/*/chat/GEMINI.md "$c"/*/machine/chat/AGENTS.md "$c"/*/machine/chat/CLAUDE.md "$c"/*/machine/chat/GEMINI.md "$c"/*/projects/*/rules.md "$c"/*/projects/*/chat/AGENTS.md; do [ -f "$f" ] || continue; printf '\036FILE %s\n' "$f"; head -c 262144 "$f"; printf '\n'; done"#.to_string()
-}
-
-pub fn parse_coordinator_read(stdout: &str) -> Vec<(String, String)> {
-    stdout
-        .split('\u{1e}')
-        .skip(1)
-        .filter_map(|chunk| {
-            let (head, rest) = chunk.split_once('\n').unwrap_or((chunk, ""));
-            let path = head.strip_prefix("FILE ")?.trim().to_string();
-            Some((path, rest.strip_suffix('\n').unwrap_or(rest).to_string()))
-        })
-        .collect()
-}
-
-/* ───────── wiring the Coordinator ───────── */
-
-/// The instruction files of one Coordinator's folder, as found (`text` is `None` for a file that is not there).
-#[derive(Debug, Clone)]
-pub struct FileState {
-    pub name: String,
-    pub text: Option<String>,
-}
-
-fn text_of<'a>(files: &'a [FileState], name: &str) -> Option<&'a str> {
-    files.iter().find(|f| f.name == name).and_then(|f| f.text.as_deref())
-}
-
-/// The program the folder is for: the given one, else Claude when its `CLAUDE.md` does not import `AGENTS.md`.
-pub fn program_of(program: &str, files: &[FileState]) -> String {
-    if !program.is_empty() {
-        return program.to_string();
-    }
-    match text_of(files, "CLAUDE.md") {
-        Some(t) if !t.lines().any(|l| l.trim() == "@AGENTS.md") => "claude".into(),
-        _ => String::new(),
-    }
-}
-
-/// The writes that bring the folder to having the block (`Some`) or to not having it (`None`): `(file, new text)`.
-pub fn plan(program: &str, files: &[FileState], block: Option<&str>) -> Vec<(String, String)> {
-    let program = program_of(program, files);
-    let w = memory::wiring(&program, text_of(files, "CLAUDE.md"));
-    let mut out = Vec::new();
-    for name in ["AGENTS.md", "CLAUDE.md", "GEMINI.md"] {
-        let have = text_of(files, name);
-        // Only the main file is made when it is missing; another file is wired when the folder has it
-        let wanted = w.files.iter().any(|f| f == name) && (name == "AGENTS.md" || have.is_some());
-        match block {
-            Some(b) if wanted => {
-                let new = memory::apply_block(have.unwrap_or(""), Some(b));
-                if Some(new.as_str()) != have {
-                    out.push((name.to_string(), new));
-                }
-            }
-            // switched off, or a file the program no longer reads: the block comes out wherever it is
-            _ => {
-                if let Some(t) = have.filter(|t| memory::has_any_block(t)) {
-                    out.push((name.to_string(), memory::apply_block(t, None)));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Whether every file the program reads has the block, and what the program reads.
-pub fn wired(program: &str, files: &[FileState], block: &str) -> (memory::Wiring, bool) {
-    let program = program_of(program, files);
-    let mut w = memory::wiring(&program, text_of(files, "CLAUDE.md"));
-    w.files.retain(|f| f == "AGENTS.md" || text_of(files, f).is_some());
-    let ok = w
-        .files
-        .iter()
-        .all(|f| text_of(files, f).is_some_and(|t| memory::has_block(t, block)));
-    (w, ok)
-}
-
-/// The file a logical name stands for in a folder: `AGENTS.md` is the folder's main file (`rules.md` for a project
-/// Coordinator).
-fn real_name<'a>(main: &'a str, name: &'a str) -> &'a str {
-    if name == "AGENTS.md" {
-        main
-    } else {
-        name
-    }
-}
-
-fn read_folder(f: &memory::CoordFolder) -> Vec<FileState> {
-    ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
-        .iter()
-        .map(|n| FileState {
-            name: n.to_string(),
-            text: std::fs::read_to_string(f.dir.join(real_name(&f.main, n))).ok(),
-        })
-        .collect()
-}
-
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    let tmp = path.with_extension("md.planner-new");
-    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// Whether the human wants the block in the Coordinator's instructions (it is on until they switch it off).
-pub fn connect_enabled(app: &Shared) -> bool {
-    app.db.meta_get(CONNECT_KEY).as_deref() != Some("off")
-}
-
 /// Whether the model proposes memory lines when a task is done (on until the human switches it off).
 pub fn suggest_enabled(app: &Shared) -> bool {
     app.db.meta_get(SUGGEST_KEY).as_deref() != Some("off")
 }
 
-/// Brings this machine's Coordinators' instruction files to the wanted state. Returns the files written.
-pub fn ensure_local(cfg: &AppConfig, on: bool) -> Vec<String> {
-    let block = memory::coordinator_block(&memory::galaxy_dir(cfg).display().to_string());
-    let program = history::coordinator_program(cfg);
-    let mut written = Vec::new();
-    for folder in memory::coordinator_dirs(&cfg.data_dir) {
-        let files = read_folder(&folder);
-        for (name, text) in plan(&program, &files, on.then_some(block.as_str())) {
-            let path = folder.dir.join(real_name(&folder.main, &name));
-            if write_atomic(&path, &text).is_ok() {
-                written.push(path.display().to_string());
-            }
+/// The board's setting that carries the human's own instructions for its Coordinator.
+pub const INSTRUCTIONS: &str = "coordinator.instructions";
+
+/// What the panel shows about the memory block in `coordinator.instructions` of a galaxy's board, and the two values a
+/// change would give it: with the block added to what the human wrote, and without it (`null`: the setting would be
+/// unset). The planner changes nothing here: the page shows «было → стало» and asks the board's own `set`, through the
+/// Station's endpoints, after the human confirms. Files the board writes (its `AGENTS.md`, `rules.md`) are not touched.
+async fn connect_state(app: &Shared, place: &Place, galaxy_dir: &str) -> Value {
+    let block = memory::coordinator_block(galaxy_dir);
+    match station::read_settings(&app.cfg, place, "").await {
+        Ok(settings) => {
+            // «none» is what an unset setting says
+            let current = station::find(&settings, INSTRUCTIONS)
+                .filter(|s| s.from != "built in" && s.value.trim() != "none")
+                .map(|s| s.value.clone())
+                .unwrap_or_default();
+            json!({
+                "setting": INSTRUCTIONS,
+                "block": block,
+                "current": current,
+                "connected": memory::has_block(&current, &block),
+                "stale": memory::has_any_block(&current) && !memory::has_block(&current, &block),
+                "on_value": memory::instructions_with(&current, &block),
+                "off_value": memory::instructions_without(&current),
+                "error": "",
+            })
         }
+        Err(f) => json!({
+            "setting": INSTRUCTIONS, "block": block, "current": "", "connected": false, "stale": false,
+            "on_value": memory::instructions_with("", &block), "off_value": null, "error": f.message(),
+        }),
     }
-    written
 }
 
-/// What the panel shows about the Coordinator and the memory on this machine.
-fn local_connect(app: &Shared) -> Value {
-    let cfg = &app.cfg;
-    let block = memory::coordinator_block(&memory::galaxy_dir(cfg).display().to_string());
-    let program = history::coordinator_program(cfg);
-    let dirs = memory::coordinator_dirs(&cfg.data_dir);
-    let enabled = connect_enabled(app);
-    let mut files = Vec::new();
-    let mut connected = !dirs.is_empty();
-    let mut reads = String::new();
-    for folder in &dirs {
-        let st = read_folder(folder);
-        let (w, ok) = wired(&program, &st, &block);
-        connected &= ok;
-        if reads.is_empty() {
-            reads = w.reads.clone();
-        }
-        for f in &w.files {
-            files.push(json!({
-                "path": folder.dir.join(real_name(&folder.main, f)).display().to_string(),
-                "connected": text_of(&st, f).is_some_and(|t| memory::has_block(t, &block)),
-            }));
-        }
-    }
-    let note = if dirs.is_empty() {
-        "У Координатора ещё нет папки с инструкциями: доска создаёт её при его первом запуске."
-    } else {
-        ""
-    };
-    json!({
-        "enabled": enabled,
-        "connected": connected,
-        "program": program,
-        "reads": reads,
-        "files": files,
-        "block": block,
-        "note": note,
-    })
-}
-
-async fn far_connect(app: &Shared, m: &MachineRef) -> Value {
-    let block = memory::coordinator_block(FAR_GALAXY_DIR);
-    let listing = match ssh_run(app, m, &coordinator_read_script()).await {
-        Ok(out) => parse_coordinator_read(&out),
-        Err(f) => {
-            return json!({"enabled": true, "connected": false, "program": "", "reads": "", "files": [], "block": block, "note": f.message()})
-        }
-    };
-    let folders = far_folders(&listing);
-    let mut files = Vec::new();
-    let mut connected = !folders.is_empty();
-    let mut reads = String::new();
-    for (dir, main) in &folders {
-        let st = far_folder(&listing, dir, main);
-        let (w, ok) = wired("", &st, &block);
-        connected &= ok;
-        if reads.is_empty() {
-            reads = w.reads.clone();
-        }
-        for f in &w.files {
-            files.push(json!({"path": format!("{dir}/{}", real_name(main, f)), "connected": text_of(&st, f).is_some_and(|t| memory::has_block(t, &block))}));
-        }
-    }
-    json!({
-        "enabled": true,
-        "connected": connected,
-        "program": "",
-        "reads": reads,
-        "files": files,
-        "block": block,
-        "note": if folders.is_empty() { "У Координатора этой галактики ещё нет папки с инструкциями." } else { "" },
-    })
-}
-
-/// The instruction folders in a far listing, each with its main file (`AGENTS.md`, or `rules.md` for a project).
-fn far_folders(listing: &[(String, String)]) -> Vec<(String, &'static str)> {
-    let mut out: Vec<(String, &'static str)> = Vec::new();
-    for (p, _) in listing {
-        let Some((dir, name)) = p.rsplit_once('/') else { continue };
-        let main = match name {
-            "AGENTS.md" => "AGENTS.md",
-            "rules.md" => "rules.md",
-            _ => continue,
-        };
-        if !out.iter().any(|(d, _)| d == dir) {
-            out.push((dir.to_string(), main));
-        }
-    }
-    out.sort();
-    out
-}
-
-fn far_folder(listing: &[(String, String)], dir: &str, main: &str) -> Vec<FileState> {
-    ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
-        .iter()
-        .map(|n| FileState {
-            name: n.to_string(),
-            text: listing
-                .iter()
-                .find(|(p, _)| p == &format!("{dir}/{}", real_name(main, n)))
-                .map(|(_, t)| t.clone()),
-        })
-        .collect()
-}
-
-async fn far_ensure(app: &Shared, m: &MachineRef, on: bool) -> Result<usize, Fail> {
-    let block = memory::coordinator_block(FAR_GALAXY_DIR);
-    let out = ssh_run(app, m, &coordinator_read_script()).await?;
-    let listing = parse_coordinator_read(&out);
-    let mut n = 0;
-    for (dir, main) in far_folders(&listing) {
-        let st = far_folder(&listing, &dir, main);
-        // only a folder the board wrote: its marker (a project's rules.md is the board's by its place)
-        if !(main == "rules.md" || text_of(&st, "AGENTS.md").is_some_and(memory::is_board_file)) {
-            continue;
-        }
-        let writes: Vec<(String, String)> = plan("", &st, on.then_some(block.as_str()))
-            .into_iter()
-            .map(|(name, text)| (real_name(main, &name).to_string(), text))
-            .collect();
-        if writes.is_empty() {
-            continue;
-        }
-        ssh_run(app, m, &write_script(&dir, &writes, &[])).await?;
-        n += writes.len();
-    }
-    Ok(n)
-}
-
-/// Run by the refresh loop: keeps the block where the human wants it. The board rewrites its part of `AGENTS.md` at
-/// every start of a Coordinator; this puts the block back.
-pub async fn ensure_instructions(app: &Shared) {
-    let cfg = app.cfg.clone();
-    let on = connect_enabled(app);
-    // `ensure_local` is idempotent: it writes only what differs.
-    let _ = tokio::task::spawn_blocking(move || ensure_local(&cfg, on)).await;
-}
-
-/// `ensure_instructions`, and the tables of contents that an agent's hand-written files left behind.
-pub async fn ensure_connected(app: &Shared) {
-    ensure_instructions(app).await;
-    // The tables of contents are looked at every 20 s at most: the refresh loop runs at every poke of the board.
+/// Run by the refresh loop now and then: the tables of contents that hand-written files left behind. (The file watcher
+/// does it at once when a memory file changes.)
+pub async fn keep_indexes(app: &Shared) {
+    // The refresh loop runs at every poke of the board: look at the tables of contents every 20 s at most.
     static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let now = now_ms();
     if now.saturating_sub(LAST.load(Ordering::Relaxed)) < 20_000 {
@@ -532,7 +299,7 @@ async fn panel_read(app: &Shared, q: GetQuery) -> Result<Value, Fail> {
             .await
             .map_err(|e| Fail::new(500, e.to_string()))??;
             if repo.is_empty() {
-                v["connect"] = local_connect(app);
+                v["connect"] = connect_state(app, &Place::Home, &memory::galaxy_dir(&app.cfg).display().to_string()).await;
                 v["settings"] = json!({"suggest": suggest_enabled(app)});
             } else {
                 v["suggestions"] = json!(suggestions_for(app, &repo).await);
@@ -563,7 +330,7 @@ async fn panel_read(app: &Shared, q: GetQuery) -> Result<Value, Fail> {
                 "note": if writable { "" } else { "Память вселенной живёт в git: здесь она только читается, а меняется в своей галактике и приезжает через git." },
             });
             if repo.is_empty() {
-                v["connect"] = far_connect(app, &m).await;
+                v["connect"] = connect_state(app, &Place::Far(m.clone()), FAR_GALAXY_DIR).await;
             }
             Ok(v)
         }
@@ -825,45 +592,6 @@ pub async fn memory_settings(State(app): State<Shared>, headers: HeaderMap, Json
     Json(json!({"ok": true, "suggest": body.suggest})).into_response()
 }
 
-#[derive(Deserialize)]
-pub struct ConnectBody {
-    #[serde(default)]
-    galaxy: String,
-    on: bool,
-}
-
-/// `POST /api/memory/connect`: puts the memory block into the Coordinator's instructions, or takes it out.
-pub async fn memory_connect(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<ConnectBody>) -> Response {
-    if !same_origin(&headers) {
-        return error(StatusCode::FORBIDDEN, "cross-origin request refused");
-    }
-    let result = async {
-        if let Some(f) = bad_scope(&body.galaxy, "") {
-            return Err(f);
-        }
-        match place_of(&body.galaxy).await? {
-            Place::Home => {
-                app.db.meta_set(CONNECT_KEY, if body.on { "on" } else { "off" });
-                let cfg = app.cfg.clone();
-                let on = body.on;
-                let written = tokio::task::spawn_blocking(move || ensure_local(&cfg, on))
-                    .await
-                    .map_err(|e| Fail::new(500, e.to_string()))?;
-                Ok(json!({"ok": true, "on": body.on, "written": written.len(), "connect": local_connect(&app)}))
-            }
-            Place::Far(m) => {
-                let n = far_ensure(&app, &m, body.on).await?;
-                Ok(json!({"ok": true, "on": body.on, "written": n, "connect": far_connect(&app, &m).await}))
-            }
-        }
-    }
-    .await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(f) => f.into_response(),
-    }
-}
-
 /* ───────── suggestions after a task is done ───────── */
 
 #[derive(Debug, Clone, Serialize)]
@@ -1059,17 +787,6 @@ pub async fn memory_suggestion(State(app): State<Shared>, headers: HeaderMap, Js
 mod tests {
     use super::*;
 
-    fn fs(agents: Option<&str>, claude: Option<&str>, gemini: Option<&str>) -> Vec<FileState> {
-        vec![
-            FileState { name: "AGENTS.md".into(), text: agents.map(String::from) },
-            FileState { name: "CLAUDE.md".into(), text: claude.map(String::from) },
-            FileState { name: "GEMINI.md".into(), text: gemini.map(String::from) },
-        ]
-    }
-
-    const BOARD: &str = "<!-- herdr-projects: rules -->\nYou are the Coordinator.\n<!-- /herdr-projects -->\n";
-    const CLAUDE: &str = "<!-- herdr-projects: rules -->\n@AGENTS.md\n<!-- /herdr-projects -->\n";
-
     #[test]
     fn far_paths_are_under_that_machines_home() {
         assert_eq!(sh_path("~/.herdr-projects/memory/galaxy"), "\"$HOME\"/.herdr-projects/memory/galaxy");
@@ -1142,136 +859,5 @@ mod tests {
         assert!(got[1].is_empty());
         run(&write_script(FAR_GALAXY_DIR, &[], &["a.md".into()]));
         assert!(parse_read(&run(&read_script(&[FAR_GALAXY_DIR.into()])), 1)[0].is_empty());
-    }
-
-    #[test]
-    fn the_coordinator_listing_reads_back() {
-        let out = format!("banner\n\u{1e}FILE /h/c/default/chat/AGENTS.md\n{BOARD}\n\u{1e}FILE /h/c/default/chat/CLAUDE.md\n{CLAUDE}\n");
-        let got = parse_coordinator_read(&out);
-        assert_eq!(got.len(), 2);
-        assert_eq!(got[0].0, "/h/c/default/chat/AGENTS.md");
-        assert_eq!(got[0].1, BOARD);
-        assert_eq!(got[1].1, CLAUDE);
-    }
-
-    #[test]
-    fn claude_gets_the_block_through_agents_md_and_codex_the_same_way() {
-        let block = memory::coordinator_block("/m/galaxy");
-        let files = fs(Some(BOARD), Some(CLAUDE), None);
-        for program in ["claude", "codex", "omp", "pi", "opencode"] {
-            let writes = plan(program, &files, Some(&block));
-            assert_eq!(writes.len(), 1, "{program}");
-            assert_eq!(writes[0].0, "AGENTS.md");
-            assert!(writes[0].1.starts_with(BOARD), "{program}: the board's region is untouched");
-            assert!(writes[0].1.contains("/m/galaxy/MEMORY.md"));
-        }
-        // once it is there, nothing more to write
-        let done = fs(Some(&memory::apply_block(BOARD, Some(&block))), Some(CLAUDE), None);
-        assert!(plan("claude", &done, Some(&block)).is_empty());
-        let (w, ok) = wired("claude", &done, &block);
-        assert!(ok);
-        assert_eq!(w.reads, "CLAUDE.md → AGENTS.md");
-        assert!(!wired("claude", &files, &block).1);
-    }
-
-    #[test]
-    fn claude_without_the_import_and_gemini_get_their_own_file() {
-        let block = memory::coordinator_block("/m/galaxy");
-        let no_import = fs(Some(BOARD), Some("<!-- herdr-projects: x -->\nmy rules\n<!-- /herdr-projects -->\n"), None);
-        let names: Vec<String> = plan("claude", &no_import, Some(&block)).into_iter().map(|(n, _)| n).collect();
-        assert_eq!(names, ["AGENTS.md", "CLAUDE.md"]);
-        // far: the program is not known, the folder says it
-        assert_eq!(program_of("", &no_import), "claude");
-        assert_eq!(program_of("", &fs(Some(BOARD), Some(CLAUDE), None)), "");
-        // a file the folder does not have is not made: GEMINI.md is wired where it exists
-        let names: Vec<String> = plan("agy", &fs(Some(BOARD), None, None), Some(&block)).into_iter().map(|(n, _)| n).collect();
-        assert_eq!(names, ["AGENTS.md"]);
-        let names: Vec<String> = plan("agy", &fs(Some(BOARD), None, Some("мои правила\n")), Some(&block)).into_iter().map(|(n, _)| n).collect();
-        assert_eq!(names, ["AGENTS.md", "GEMINI.md"]);
-    }
-
-    #[test]
-    fn switching_off_takes_the_block_out_everywhere_and_leaves_the_rest() {
-        let block = memory::coordinator_block("/m/galaxy");
-        let with = memory::apply_block(BOARD, Some(&block));
-        let files = fs(Some(&with), Some(CLAUDE), None);
-        let writes = plan("claude", &files, None);
-        assert_eq!(writes, vec![("AGENTS.md".to_string(), BOARD.to_string())]);
-        // a program that no longer reads CLAUDE.md does not keep a stale block there
-        let stale = fs(Some(BOARD), Some(&memory::apply_block(CLAUDE, Some(&block))), None);
-        let w = plan("codex", &stale, Some(&block));
-        assert!(w.iter().any(|(n, t)| n == "CLAUDE.md" && !t.contains(memory::BLOCK_BEGIN)));
-    }
-
-    #[test]
-    fn the_machine_and_project_coordinators_get_the_block_too() {
-        let dir = tempfile::tempdir().unwrap();
-        let put = |rel: &str, text: &str| {
-            let p = dir.path().join("data").join(rel);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, text).unwrap();
-        };
-        put("coordinator/default/chat/AGENTS.md", &format!("Мои заметки выше.\n\n{BOARD}"));
-        put("coordinator/default/machine/chat/AGENTS.md", BOARD);
-        put("coordinator/default/projects/alpha/rules.md", "Правила проекта alpha.\n");
-        let cfg = machines::test_cfg(dir.path());
-        let written = ensure_local(&cfg, true);
-        assert_eq!(written.len(), 3, "{written:?}");
-        let read = |rel: &str| std::fs::read_to_string(dir.path().join("data").join(rel)).unwrap();
-        for rel in [
-            "coordinator/default/chat/AGENTS.md",
-            "coordinator/default/machine/chat/AGENTS.md",
-            "coordinator/default/projects/alpha/rules.md",
-        ] {
-            assert!(read(rel).contains(memory::BLOCK_BEGIN), "{rel}");
-        }
-        assert!(read("coordinator/default/chat/AGENTS.md").starts_with("Мои заметки выше."), "the notes above the board's marker stay");
-        assert!(read("coordinator/default/projects/alpha/rules.md").starts_with("Правила проекта alpha."));
-        assert!(!dir.path().join("data/coordinator/default/projects/alpha/CLAUDE.md").exists(), "no other file is made");
-        assert!(ensure_local(&cfg, true).is_empty());
-        assert_eq!(ensure_local(&cfg, false).len(), 3);
-        assert_eq!(read("coordinator/default/projects/alpha/rules.md"), "Правила проекта alpha.\n");
-    }
-
-    #[test]
-    fn far_instruction_folders_are_found_by_their_main_file() {
-        let listing = vec![
-            ("/h/c/default/chat/AGENTS.md".to_string(), BOARD.to_string()),
-            ("/h/c/default/chat/CLAUDE.md".to_string(), CLAUDE.to_string()),
-            ("/h/c/default/machine/chat/AGENTS.md".to_string(), BOARD.to_string()),
-            ("/h/c/default/projects/alpha/rules.md".to_string(), "правила\n".to_string()),
-        ];
-        let folders = far_folders(&listing);
-        assert_eq!(
-            folders,
-            [
-                ("/h/c/default/chat".to_string(), "AGENTS.md"),
-                ("/h/c/default/machine/chat".to_string(), "AGENTS.md"),
-                ("/h/c/default/projects/alpha".to_string(), "rules.md"),
-            ]
-        );
-        let st = far_folder(&listing, "/h/c/default/projects/alpha", "rules.md");
-        assert_eq!(text_of(&st, "AGENTS.md"), Some("правила\n"), "rules.md stands for the main file");
-        assert!(coordinator_read_script().contains("machine/chat") && coordinator_read_script().contains("projects/*/rules.md"));
-    }
-
-    #[test]
-    fn local_wiring_writes_only_what_differs() {
-        let dir = tempfile::tempdir().unwrap();
-        let chat = dir.path().join("data/coordinator/default/chat");
-        std::fs::create_dir_all(&chat).unwrap();
-        std::fs::write(chat.join("AGENTS.md"), BOARD).unwrap();
-        std::fs::write(chat.join("CLAUDE.md"), CLAUDE).unwrap();
-        let cfg = machines::test_cfg(dir.path());
-        assert_eq!(ensure_local(&cfg, true).len(), 1);
-        assert!(std::fs::read_to_string(chat.join("AGENTS.md")).unwrap().contains(memory::BLOCK_BEGIN));
-        assert_eq!(std::fs::read_to_string(chat.join("CLAUDE.md")).unwrap(), CLAUDE, "CLAUDE.md imports AGENTS.md, so it is not touched");
-        assert!(ensure_local(&cfg, true).is_empty(), "idempotent");
-        // the board rewrites its region at a start and drops our block: put back
-        std::fs::write(chat.join("AGENTS.md"), BOARD).unwrap();
-        assert_eq!(ensure_local(&cfg, true).len(), 1);
-        assert_eq!(ensure_local(&cfg, false).len(), 1);
-        assert_eq!(std::fs::read_to_string(chat.join("AGENTS.md")).unwrap(), BOARD);
-        assert!(ensure_local(&cfg, false).is_empty());
     }
 }

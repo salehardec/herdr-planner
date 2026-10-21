@@ -11,10 +11,11 @@ import { dayTimeOf } from '../util/dates';
 import { Gl } from './Gl';
 import {
   commitMemory, deleteEntry, KINDS, kindLabel, loadMemory, memFocus, memoryOf, openRemember, rememberDlg, resolveSuggestion, saveEntry,
-  setConnect, setSuggest,
+  setSuggest,
   type MemData, type MemEntry, type MemSuggestion,
 } from './memory-api';
 import { parseDocId } from './memory-ids';
+import { stationPreview, stationSet, type ChangeBody } from './station-api';
 import './memory.css';
 
 const failWords = (e: unknown): string => (e as Error)?.message || t('mem.failed');
@@ -136,48 +137,81 @@ export function SuggestionCard(props: { s: MemSuggestion; compact?: boolean }): 
   );
 }
 
-/** What the Coordinator is told about the memory, and the switch. */
+/** What the Coordinator is told about the memory: a block in the board's setting `coordinator.instructions`. A change
+ *  shows «было → стало» (the human's own text stays, the block is added at the end) and waits for two presses; the
+ *  board's own `set` makes it. */
 function Connect(props: { galaxy: string; data: MemData }): JSX.Element | null {
   const c = props.data.connect;
+  const [card, setCard] = useState<{ on: boolean; value: string | null; was: string; now: string; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showBlock, setShowBlock] = useState(false);
   if (!c) return null;
   const home = props.galaxy === '';
-  const flip = async (): Promise<void> => {
+  const body = (value: string | null): ChangeBody => (value === null
+    ? { galaxy: props.galaxy, name: c.setting, unset: true }
+    : { galaxy: props.galaxy, name: c.setting, value });
+  const ask = async (on: boolean): Promise<void> => {
+    const value = on ? c.on_value : c.off_value;
     setBusy(true);
     try {
-      await setConnect(props.galaxy, !c.enabled || !c.connected);
-      toast(c.enabled && c.connected ? t('mem.disconnected') : t('mem.connectedNow'));
+      const p = await stationPreview(body(value));
+      setCard({ on, value, was: p.was === 'none' && p.was_from === 'built in' ? '' : p.was, now: value ?? '', error: p.valid ? '' : p.error });
     } catch (e) { toast(failWords(e), { icon: 'failed' }); }
     setBusy(false);
+  };
+  const go = (): void => {
+    if (!card) return;
+    confirmStep(`mem-connect:${props.galaxy}`, async () => {
+      setBusy(true);
+      try {
+        await stationSet(body(card.value));
+        toast(card.on ? t('mem.connectedNow') : t('mem.disconnected'));
+        setCard(null);
+        void loadMemory(props.galaxy, '');
+      } catch (e) { setCard({ ...card, error: failWords(e) }); }
+      setBusy(false);
+    });
   };
   const tell = async (): Promise<void> => {
     const text = t('mem.tellText', { path: `${props.data.dir}/MEMORY.md` });
     if (await send(text)) toast(t('mem.told'));
   };
-  const on = c.enabled && c.connected;
+  const armedNow = armed.value?.key === `mem-connect:${props.galaxy}`;
+  const on = c.connected;
   return (
     <div class={`mm-conn ${on ? 'on' : 'off'}`} id="mem-connect">
       <div class="mm-conn-h">
         <Gl n="quasar" />
         <b>{t('mem.coordTitle')}</b>
-        <span class={`badge s-${on ? 'working' : 'queued'}`}>{on ? t('mem.connOn') : c.enabled ? t('mem.connPending') : t('mem.connOff')}</span>
+        <span class={`badge s-${on ? 'working' : 'queued'}`}>{on ? t('mem.connOn') : c.stale ? t('mem.connStale') : t('mem.connPending')}</span>
       </div>
-      <div class="hint">
-        {on ? t('mem.connWhy', { reads: c.reads || 'AGENTS.md', program: c.program || '—' }) : c.note || t('mem.connNo')}
-      </div>
-      {c.files.length > 0 && (
-        <ul class="mm-files">
-          {c.files.map((f) => <li key={f.path} class={f.connected ? 'ok' : 'no'}><code title={f.path}>{f.path.split('/').slice(-4).join('/')}</code></li>)}
-        </ul>
+      <div class="hint">{c.error ? c.error : on ? t('mem.connWhy') : t('mem.connNo')}</div>
+      {!card && (
+        <div class="row">
+          {(!on || c.stale) && <button class="btn sm" type="button" id="mem-connect-toggle" disabled={busy || !!c.error} onClick={() => void ask(true)}>{c.stale ? t('mem.connUpdate') : t('mem.connect')}</button>}
+          {on && <button class="btn sm" type="button" id="mem-disconnect" disabled={busy} onClick={() => void ask(false)}>{t('mem.disconnect')}</button>}
+          {home && on && <button class="btn sm" type="button" id="mem-tell" onClick={() => void tell()}>{t('mem.tell')}</button>}
+          <button class="btn sm" type="button" id="mem-showblock" aria-pressed={showBlock} onClick={() => setShowBlock(!showBlock)}>{t('mem.showBlock')}</button>
+        </div>
       )}
-      <div class="row">
-        <button class="btn sm" type="button" id="mem-connect-toggle" disabled={busy} onClick={() => void flip()}>
-          {on ? t('mem.disconnect') : t('mem.connect')}
-        </button>
-        {home && on && <button class="btn sm" type="button" id="mem-tell" onClick={() => void tell()}>{t('mem.tell')}</button>}
-        <button class="btn sm" type="button" id="mem-showblock" aria-pressed={showBlock} onClick={() => setShowBlock(!showBlock)}>{t('mem.showBlock')}</button>
-      </div>
+      {card && (
+        <div class={`chg ${card.error ? 'bad' : ''}`} id="mem-change">
+          <div class="chg-h">{t('mem.cardTitle', { name: c.setting })}</div>
+          <div class="ba"><span class="kl">{t('mem.cardWas')}</span></div>
+          <pre class="mm-block" id="mem-was">{card.was || t('mem.cardNone')}</pre>
+          <div class="ba"><span class="kl">{t('mem.cardNow')}</span></div>
+          <pre class="mm-block" id="mem-now">{card.value === null ? t('mem.cardUnset') : card.now}</pre>
+          <div class="hint">{card.on ? t('mem.cardNoteOn') : t('mem.cardNoteOff')}</div>
+          {card.error && <div class="hint bad" id="mem-change-error">{card.error}</div>}
+          <div class="row act">
+            <button class={`btn primary ${armedNow ? 'arm' : ''}`} type="button" id="mem-change-confirm" disabled={busy || !!card.error} onClick={go}>
+              {armedNow ? t('mem.cardConfirm2') : t('mem.cardConfirm')}
+            </button>
+            <button class="btn" type="button" id="mem-change-cancel" onClick={() => setCard(null)}>{t('cancel')}</button>
+          </div>
+        </div>
+      )}
+      <div class="hint">{t('mem.connScope')}</div>
       {showBlock && (
         <>
           <pre class="mm-block" id="mem-block">{c.block}</pre>

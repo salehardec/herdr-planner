@@ -664,7 +664,7 @@ const BOARD = {
     omp: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'],
   },
   builtin: {
-    'worker.fast': false, 'worker.access': 'full', 'worker.fallback': 'none', 'worker.instructions': 'none',
+    'worker.fast': false, 'worker.access': 'full', 'worker.fallback': 'none', 'worker.instructions': 'none', 'coordinator.instructions': 'none',
     'reviewer.fast': true, 'reviewer.access': 'full', 'reviewer.fallback': 'none',
     'coordinator.fast': false, 'research.only': false, 'workspace.from': 'main', 'attempts.by': 1, 'attempts.pick': 'you',
     'review.when': 'repos', 'review.mustFix': 'major', 'review.rounds': 3, 'merge.by': 'you', 'merge.method': 'squash',
@@ -675,6 +675,7 @@ const BOARD = {
       'coordinator.agent': 'claude/claude-opus-5-5', 'coordinator.effort': 'medium', 'plan.agent': 'claude/claude-opus-5-5',
       'reviewer.agent': 'claude/claude-opus-5-5', 'reviewer.effort': 'high', 'worker.agent': 'claude/claude-sonnet-5-5',
       'worker.effort': 'high', 'watcher.agent': 'claude/claude-haiku-5-5', 'board.agents': 6,
+      'coordinator.instructions': 'Мои правила, поверх общих:\n1. Настройки меняй только с моего явного согласия.\n2. Если непонятно, к какой задаче это относится, — спроси.',
     },
     alpha: { 'worker.effort': 'max' },
     vmA: {

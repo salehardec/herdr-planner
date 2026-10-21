@@ -267,7 +267,7 @@ fn spawn_loops(app: Shared) {
                 _ = tokio::time::sleep(Duration::from_secs(60)) => {}
             }
             refresh(&a).await;
-            memory_api::ensure_connected(&a).await;
+            memory_api::keep_indexes(&a).await;
             app::index_snapshot(&a).await;
             // Bursts of changes (a working agent rewrites its record all the time) merge into one read.
             tokio::time::sleep(Duration::from_millis(3500)).await;

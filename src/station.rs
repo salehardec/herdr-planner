@@ -216,7 +216,7 @@ pub fn parse_settings(stdout: &str) -> Result<Vec<Setting>, String> {
     Ok(list.iter().filter_map(setting_of).collect())
 }
 
-fn find<'a>(settings: &'a [Setting], name: &str) -> Option<&'a Setting> {
+pub(crate) fn find<'a>(settings: &'a [Setting], name: &str) -> Option<&'a Setting> {
     settings.iter().find(|s| s.name == name)
 }
 
@@ -519,7 +519,7 @@ fn read_failed(out: &Out) -> Fail {
 }
 
 /// The board's settings at a level: the galaxy's (`repo` empty) or one repository's (with the inherited ones).
-async fn read_settings(cfg: &AppConfig, place: &Place, repo: &str) -> Result<Vec<Setting>, Fail> {
+pub(crate) async fn read_settings(cfg: &AppConfig, place: &Place, repo: &str) -> Result<Vec<Setting>, Fail> {
     let mut args = vec!["show".to_string()];
     if !repo.is_empty() {
         args.push("--repo".into());

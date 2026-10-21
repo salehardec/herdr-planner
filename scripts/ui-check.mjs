@@ -1340,17 +1340,19 @@ section('memory galaxy', async () => {
   check('the Quasar has a memory panel with the Galaxy files', await waitFor('document.querySelectorAll("#mem-galaxy-list [data-mem]").length === 2', 10000), await text('#mem-galaxy'));
   check('the panel counts them and shows the folder', (await text('#mem-galaxy-count')) === '2' && (await text('#mem-galaxy .mm-dir')).includes('memory/galaxy'), await text('#mem-galaxy .mm-dir'));
   check('the planner made MEMORY.md, the table of contents, from the files', await waitLog(() => readFile(join(memDir, 'MEMORY.md')).includes('(gitlab-bez-pr.md)') && readFile(join(memDir, 'MEMORY.md')).includes('(deshevaya-model.md)'), 10000), readFile(join(memDir, 'MEMORY.md')));
-  const agents = readFile(join(coordFiles, 'AGENTS.md'));
-  check('the Coordinator is wired: a block after the board\'s region in AGENTS.md', agents.indexOf('<!-- /herdr-projects -->') >= 0 && agents.indexOf(BLOCK) > agents.indexOf('<!-- /herdr-projects -->') && agents.includes(`${memDir}/MEMORY.md`), agents.slice(-300));
-  check('the human\'s notes above the board\'s marker do not hide the Coordinator', agents.startsWith('Мои заметки выше маркера доски.'));
-  const machineMd = readFile(join(fixture, 'board', 'coordinator', 'default', 'machine', 'chat', 'AGENTS.md'));
-  const projectMd = readFile(join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'rules.md'));
-  check('the machine Coordinator gets the block too, after the board\'s region', machineMd.includes(BLOCK) && machineMd.indexOf(BLOCK) > machineMd.indexOf('<!-- /herdr-projects -->'));
-  check('and a project Coordinator, in its rules.md, with its own text kept', projectMd.startsWith('Правила проектного Координатора alpha.') && projectMd.includes(BLOCK) && !existsSync(join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'CLAUDE.md')));
-  check('the panel lists all three files', (await evalJs('document.querySelectorAll("#mem-connect .mm-files li").length')) === 3, String(await evalJs('document.querySelectorAll("#mem-connect .mm-files li").length')));
-  check('CLAUDE.md imports AGENTS.md, so it is left as it was', readFile(join(coordFiles, 'CLAUDE.md')) === "<!-- herdr-projects: the Coordinator's standing rules. The board writes what is between this line and the closing one, at every start: your own notes go outside them. -->\n@AGENTS.md\n<!-- /herdr-projects -->\n");
+  // The board's own files are the board's: the planner writes none of them (the board makes them from settings)
+  const boardFiles = {
+    [join(coordFiles, 'AGENTS.md')]: readFile(join(coordFiles, 'AGENTS.md')),
+    [join(coordFiles, 'CLAUDE.md')]: readFile(join(coordFiles, 'CLAUDE.md')),
+    [join(fixture, 'board', 'coordinator', 'default', 'machine', 'chat', 'AGENTS.md')]: readFile(join(fixture, 'board', 'coordinator', 'default', 'machine', 'chat', 'AGENTS.md')),
+    [join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'rules.md')]: readFile(join(fixture, 'board', 'coordinator', 'default', 'projects', 'alpha', 'rules.md')),
+  };
+  const boardFilesUntouched = () => Object.entries(boardFiles).every(([p, text]) => readFile(p) === text && !text.includes(BLOCK));
+  const humanRules = (await stationOf()).settings.find((x) => x.name === 'coordinator.instructions')?.value || '';
+  check('the human\'s own instructions are on the board as a setting', humanRules.startsWith('Мои правила, поверх общих:'), humanRules);
   const conn = await text('#mem-connect');
-  check('the panel says so: connected, claude reads CLAUDE.md → AGENTS.md', conn.includes('подключена') && conn.includes('CLAUDE.md → AGENTS.md'), conn);
+  check('the panel says the Coordinator is not connected yet, and for what the change is', conn.includes('не подключена') && conn.includes('coordinator.instructions'), conn);
+  check('the planner has written none of the board\'s files (AGENTS.md, CLAUDE.md, the machine\'s and a project\'s)', boardFilesUntouched());
   check('the Coordinator program\'s own memory is shown, read only', await exists('[data-foreign="claude"] [data-mem="user-answers-short"]') && !(await exists('[data-foreign="claude"] [data-act="mem-edit"]')) && !(await exists('[data-foreign="claude"] [data-act="mem-del"]')));
   await shot('memory-galaxy.png');
 
@@ -1405,19 +1407,42 @@ section('memory galaxy', async () => {
   await sleep(700);
   await click('[data-mem="GitLab"] [data-act="mem-del"]');
   check('the rest too', await waitLog(() => !existsSync(join(memDir, 'GitLab.md')), 8000));
-  // switch off / on
+  // connect: the board's setting coordinator.instructions, «было → стало», two presses, the board's own set
+  const setsBefore = setCalls('coordinator.instructions').length;
   await click('#mem-connect-toggle');
-  check('switching off takes the block out and leaves the board\'s region', await waitLog(() => { const t = readFile(join(coordFiles, 'AGENTS.md')); return !t.includes(BLOCK) && t.includes('<!-- /herdr-projects -->') && t.includes('You are the Coordinator'); }, 8000), readFile(join(coordFiles, 'AGENTS.md')));
-  check('and the panel says it is off', await waitFor('(document.querySelector("#mem-connect")?.innerText || "").includes("не подключена") || (document.querySelector("#mem-connect")?.innerText || "").includes("выключена")', 6000), await text('#mem-connect'));
+  check('connecting shows the change card first: was → will be', await waitFor('!!document.querySelector("#mem-change")', 15000));
+  check('was: the human\'s own instructions as they are', (await evalJs('document.querySelector("#mem-was").innerText')).startsWith('Мои правила, поверх общих:'), await text('#mem-was'));
+  const willBe = await evalJs('document.querySelector("#mem-now").innerText');
+  check('will be: the same text, with the memory block added at the end', willBe.startsWith(humanRules.trimEnd()) && willBe.includes(BLOCK) && willBe.length > humanRules.length, willBe.slice(0, 120));
+  check('nothing is sent to the board yet', setCalls('coordinator.instructions').length === setsBefore);
+  await shot('memory-connect.png');
+  await click('#mem-change-confirm');
+  await sleep(250);
+  check('the first press only asks again', (await text('#mem-change-confirm')).includes('Точно') && setCalls('coordinator.instructions').length === setsBefore, await text('#mem-change-confirm'));
+  await sleep(700);
+  await click('#mem-change-confirm');
+  check('the second press is the board\'s own `set coordinator.instructions`', await waitLog(() => setCalls('coordinator.instructions').length === setsBefore + 1, 10000), JSON.stringify(calls().slice(-1)));
+  const afterOn = (await stationOf()).settings.find((x) => x.name === 'coordinator.instructions')?.value || '';
+  check('the board has the human\'s text unchanged, then the block', afterOn.startsWith(humanRules) && afterOn.includes(BLOCK) && afterOn.split(BLOCK).length === 2, afterOn.slice(0, 80));
+  check('and the panel says it is connected', await waitFor('(document.querySelector("#mem-connect")?.innerText || "").includes("подключена") && !(document.querySelector("#mem-connect")?.innerText || "").includes("не подключена")', 10000), await text('#mem-connect'));
+  check('the board\'s own files are still untouched', boardFilesUntouched());
+  // disconnect: back to exactly what the human wrote
+  await click('#mem-disconnect');
+  await waitFor('!!document.querySelector("#mem-change")', 10000);
+  check('disconnecting shows what it becomes: the human\'s text, without the block', (await evalJs('document.querySelector("#mem-now").innerText')) === humanRules.trimEnd(), await text('#mem-now'));
+  await click('#mem-change-cancel');
+  check('cancel sends nothing', setCalls('coordinator.instructions').length === setsBefore + 1 && !(await exists('#mem-change')));
+  await click('#mem-disconnect');
+  await waitFor('!!document.querySelector("#mem-change-confirm")', 10000);
+  await twoPresses('#mem-change-confirm');
+  check('the board has exactly the human\'s text again', await waitLog(() => setCalls('coordinator.instructions').length === setsBefore + 2, 10000) && await waitFor('fetch("/api/station").then((r) => r.json()).then((d) => d.settings.find((x) => x.name === "coordinator.instructions")?.value === ' + JSON.stringify(humanRules) + ')', 10000));
+  await waitFor('!!document.querySelector("#mem-connect-toggle")', 10000);
   await click('#mem-connect-toggle');
-  check('switching on puts it back', await waitLog(() => readFile(join(coordFiles, 'AGENTS.md')).includes(BLOCK), 8000));
-  // the board rewrites its region at a Coordinator start and drops the block: the planner puts it back by itself
-  const board = readFile(join(coordFiles, 'AGENTS.md')).split(BLOCK)[0].trimEnd() + '\n';
-  writeFileSync(join(coordFiles, 'AGENTS.md'), board);
-  const t6 = join(fixture, 'board', 'tasks', 'alpha', '6', 'task.json');
-  writeFileSync(t6, readFileSync(t6));
-  check('a block lost to the board\'s rewrite comes back by itself', await waitLog(() => readFile(join(coordFiles, 'AGENTS.md')).includes(BLOCK), 20000), readFile(join(coordFiles, 'AGENTS.md')).slice(-120));
-  await waitFor('(document.querySelector("#mem-connect")?.innerText || "").includes("подключена")', 8000);
+  await waitFor('!!document.querySelector("#mem-change-confirm")', 10000);
+  await twoPresses('#mem-change-confirm');
+  check('connected again', await waitFor('fetch("/api/station").then((r) => r.json()).then((d) => (d.settings.find((x) => x.name === "coordinator.instructions")?.value || "").includes("herdr-planner:memory"))', 10000));
+  await waitFor('!!document.querySelector("#mem-tell")', 15000);
+  check('nothing was ever written into the board\'s files', boardFilesUntouched());
 
   // ask the running Coordinator to read it now
   const before = calls('coordinator.jsonl').length;
@@ -1585,11 +1610,16 @@ section('memory ssh', async () => {
   await quasarOf('vm-a');
   check('a far galaxy has its own memory: read over ssh from that machine', await waitFor('!!document.querySelector(\'#mem-galaxy-list [data-mem="vm-a-ports"]\')', 25000) && (await text('#mem-galaxy-count')) === '1', await text('#mem-galaxy'));
   check('the title names that galaxy', (await text('#mem-galaxy .mm-h')).toLowerCase().includes('vm-a'));
-  check('its Coordinator is not wired until asked', (await text('#mem-connect')).includes('не подключена'), await text('#mem-connect'));
+  check('its Coordinator is not connected until asked', (await text('#mem-connect')).includes('не подключена'), await text('#mem-connect'));
+  const vmAgents = join(vmHome, '.herdr-projects', 'data', 'coordinator', 'default', 'chat', 'AGENTS.md');
+  const vmAgentsWas = readFile(vmAgents);
   await click('#mem-connect-toggle');
-  check('connecting writes the block into that machine\'s AGENTS.md, over ssh', await waitLog(() => readFile(join(vmHome, '.herdr-projects', 'data', 'coordinator', 'default', 'chat', 'AGENTS.md')).includes(BLOCK), 20000));
-  check('and the board\'s own region there is intact', readFile(join(vmHome, '.herdr-projects', 'data', 'coordinator', 'default', 'chat', 'AGENTS.md')).startsWith("<!-- herdr-projects: the Coordinator's standing rules. -->\nYou are the Coordinator of vm-a."));
-  check('the block points at that machine\'s own Galaxy folder', readFile(join(vmHome, '.herdr-projects', 'data', 'coordinator', 'default', 'chat', 'AGENTS.md')).includes('~/.herdr-projects/memory/galaxy/MEMORY.md'));
+  await waitFor('!!document.querySelector("#mem-change")', 25000);
+  check('a far galaxy shows the same card: it has no instructions of its own yet', (await text('#mem-was')).includes('не задано') && (await text('#mem-now')).includes(BLOCK), await text('#mem-was'));
+  await twoPresses('#mem-change-confirm');
+  check('connecting is the far board\'s own set, over ssh', await waitFor('fetch("/api/station?galaxy=vm-a").then((r) => r.json()).then((d) => (d.settings.find((x) => x.name === "coordinator.instructions")?.value || "").includes("herdr-planner:memory"))', 25000));
+  check('the block points at that machine\'s own Galaxy folder', (await stationOf('vm-a')).settings.find((x) => x.name === 'coordinator.instructions').value.includes('~/.herdr-projects/memory/galaxy/MEMORY.md'));
+  check('the home board is not touched by it, and no file of the far board is written', !calls().some((c) => c.argv?.[0] === 'set' && c.argv.includes('coordinator.instructions') && String(c.argv[2] || '').includes('~/.herdr-projects')) && readFile(vmAgents) === vmAgentsWas && !readFile(vmAgents).includes(BLOCK));
   await click('#mem-add');
   await waitFor('!!document.querySelector("#mem-form")', 3000);
   await typeIn('#mem-title', 'Ключ деплоя');

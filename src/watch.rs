@@ -22,9 +22,6 @@ pub enum Kind {
     Theme,
     /// A memory entry (the Galaxy's folder, or a universe's `docs/memory`).
     Memory,
-    /// An instruction file of a Coordinator (`coordinator/<name>/chat/AGENTS.md`…): the board rewrites its part at every
-    /// start, and the planner puts its memory block back at once.
-    Instructions,
 }
 
 /// What a changed path means, or nothing (noise such as logs and locks).
@@ -38,12 +35,6 @@ pub fn classify(path: &Path, chat_dir: &Path, theme_dir: &Path) -> Option<Kind> 
     }
     if is_memory_file(path) {
         return Some(Kind::Memory);
-    }
-    let in_chat = path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("chat");
-    if path.to_string_lossy().contains("/coordinator/")
-        && ((in_chat && matches!(name, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md")) || name == "rules.md")
-    {
-        return Some(Kind::Instructions);
     }
     if matches!(name, "task.json" | "closing.md" | "state.json" | "repos.json" | "repo-keys.json" | "board.json") {
         return Some(Kind::Board);
@@ -77,11 +68,9 @@ pub fn start(app: Shared) -> Option<Guard> {
         let Ok(events) = res else { return };
         let mut board = false;
         let mut chat = false;
-        let mut instructions = false;
         let mut memory = false;
         for e in events {
             match classify(&e.path, &chat2, &theme2) {
-                Some(Kind::Instructions) => instructions = true,
                 Some(Kind::Memory) => {
                     memory = true;
                     board = true;
@@ -107,10 +96,6 @@ pub fn start(app: Shared) -> Option<Guard> {
                 crate::app::index_snapshot(&app3).await;
             });
         }
-        if instructions {
-            let app3 = app2.clone();
-            handle.spawn(async move { crate::memory_api::ensure_instructions(&app3).await });
-        }
         if board {
             app2.poke.notify_one();
         }
@@ -126,9 +111,6 @@ pub fn start(app: Shared) -> Option<Guard> {
     watch(cfg.data_dir.clone(), RecursiveMode::NonRecursive);
     watch(chat_dir, RecursiveMode::NonRecursive);
     watch(crate::memory::galaxy_dir(&cfg), RecursiveMode::NonRecursive);
-    for folder in crate::memory::coordinator_dirs(&cfg.data_dir) {
-        watch(folder.dir, RecursiveMode::NonRecursive);
-    }
     for r in crate::memory::universes(&cfg) {
         watch(std::path::Path::new(&r.root).join(crate::memory::UNIVERSE_DIR), RecursiveMode::NonRecursive);
     }
@@ -165,11 +147,7 @@ mod tests {
         assert_eq!(classify(Path::new("/p/repo/docs/memory/decision.md"), chat, theme), Some(Kind::Memory));
         assert_eq!(classify(Path::new("/p/repo/docs/other/decision.md"), chat, theme), None);
         assert_eq!(classify(Path::new("/p/repo/docs/memory/x.txt"), chat, theme), None);
-        assert_eq!(classify(Path::new("/d/coordinator/default/chat/AGENTS.md"), chat, theme), Some(Kind::Instructions));
-        assert_eq!(classify(Path::new("/d/coordinator/default/chat/CLAUDE.md"), chat, theme), Some(Kind::Instructions));
-        assert_eq!(classify(Path::new("/d/coordinator/default/chat/notes.md"), chat, theme), None);
         assert_eq!(classify(Path::new("/p/repo/AGENTS.md"), chat, theme), None);
-        assert_eq!(classify(Path::new("/d/coordinator/default/machine/chat/AGENTS.md"), chat, theme), Some(Kind::Instructions));
-        assert_eq!(classify(Path::new("/d/coordinator/default/projects/alpha/rules.md"), chat, theme), Some(Kind::Instructions));
+        assert_eq!(classify(Path::new("/d/coordinator/default/chat/AGENTS.md"), chat, theme), None, "the board's own files are not ours to watch");
     }
 }

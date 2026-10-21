@@ -18,14 +18,18 @@ export interface MemEntry {
   at: number;
 }
 
+/** The memory block in the board's `coordinator.instructions`. `on_value` is the human's text with the block added,
+ *  `off_value` the text without it (`null`: the setting would be unset). */
 export interface MemConnect {
-  enabled: boolean;
+  setting: string;
   connected: boolean;
-  program: string;
-  reads: string;
-  files: { path: string; connected: boolean }[];
+  /** A block from an older version or another folder is there. */
+  stale: boolean;
+  current: string;
+  on_value: string;
+  off_value: string | null;
   block: string;
-  note: string;
+  error: string;
 }
 
 export interface MemSuggestion {
@@ -110,12 +114,6 @@ export const commitMemory = async (repo: string): Promise<{ commit: string; mess
   const r = await post<{ commit: string; message: string; files: number }>('/api/memory/commit', { repo, confirm: true });
   void loadMemory('', repo);
   return r;
-};
-
-export const setConnect = async (galaxy: string, on: boolean): Promise<MemConnect> => {
-  const r = await post<{ connect: MemConnect }>('/api/memory/connect', { galaxy, on });
-  void loadMemory(galaxy, '');
-  return r.connect;
 };
 
 export const setSuggest = async (suggest: boolean): Promise<void> => {
